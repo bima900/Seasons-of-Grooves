@@ -1,0 +1,116 @@
+Shader "Hutan/Tree_Leaf_Billboard"
+{
+    // Atlas daun: 4 tahap dalam strip horizontal, alpha tepi sebaiknya lembut.
+    Properties
+    {
+        _Atlas ("Atlas Daun (4 tahap)", 2D) = "white" {}
+        _BottomTint ("Tint Bawah", Color) = (0.9,0.95,1,1)
+        _TopTint ("Tint Atas", Color) = (1.1,1.1,1,1)
+        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.35
+        _Tilt ("Condong ke arah kamera", Range(0,1)) = 0.35
+        _Wrap ("Wrap Light", Range(0,1)) = 0.6
+        _RimPower ("Rim Power", Range(1,8)) = 3
+        _Translucency ("Translucency", Range(0,1)) = 0.35
+        _GlowColor ("Glow Tepi", Color) = (1,0.95,0.8,1)
+        _GlowStrength ("Glow Kekuatan", Range(0,1)) = 0.25
+        _EdgeWidth ("Lebar Tepi Glow", Range(0.01,0.5)) = 0.2
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode"="UniversalForward" }
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #include "TreeCommon.hlsl"
+
+            TEXTURE2D(_Atlas); SAMPLER(sampler_Atlas);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BottomTint;
+                float4 _TopTint;
+                float4 _GlowColor;
+                float _Cutoff;
+                float _Tilt;
+                float _Wrap;
+                float _RimPower;
+                float _Translucency;
+                float _GlowStrength;
+                float _EdgeWidth;
+            CBUFFER_END
+
+            #define STAGE_COUNT 4.0
+
+            struct Attributes { float4 pos : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Varyings
+            {
+                float4 posCS : SV_POSITION; float2 uv : TEXCOORD0;
+                float3 posWS : TEXCOORD1; float3 normalWS : TEXCOORD2;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings vert(Attributes v)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_TRANSFER_INSTANCE_ID(v, o);
+
+                float4x4 m = UNITY_MATRIX_M;
+                float3 pivot = float3(m[0].w, m[1].w, m[2].w);
+                float2 scale = float2(length(float3(m[0].x, m[1].x, m[2].x)),
+                                      length(float3(m[0].y, m[1].y, m[2].y)));
+
+                float3 right = normalize(float3(UNITY_MATRIX_V[0].x, 0, UNITY_MATRIX_V[0].z));
+                float3 up = normalize(lerp(float3(0,1,0), UNITY_MATRIX_V[1].xyz, _Tilt));
+                float3 toCam = normalize(_WorldSpaceCameraPos - pivot);
+
+                float h = v.pos.y + 0.5;
+                float3 wp = pivot + right * (v.pos.x * scale.x) + up * (h * scale.y);
+                wp += right * TreeWindOffset(pivot, 0) * h * h;
+
+                // Normal palsu berbentuk kubah supaya billboard terasa bervolume
+                o.normalWS = normalize(right * v.pos.x * 1.4 + float3(0,1,0) * (h - 0.4) * 1.2 + toCam * 0.8);
+                o.posWS = wp;
+                o.posCS = TransformWorldToHClip(wp);
+                o.uv = v.uv;
+                return o;
+            }
+
+            half4 frag(Varyings i) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+
+                float stage = floor(UNITY_ACCESS_INSTANCED_PROP(Props, _Stage) + 0.5);
+                float2 uv = float2((i.uv.x + stage) / STAGE_COUNT, i.uv.y);
+                half4 tex = SAMPLE_TEXTURE2D(_Atlas, sampler_Atlas, uv);
+                clip(tex.a - _Cutoff);
+                TreeLODFade(i.posCS);
+
+                float burn = UNITY_ACCESS_INSTANCED_PROP(Props, _Burn);
+                float age  = UNITY_ACCESS_INSTANCED_PROP(Props, _Age);
+
+                float3 albedo = tex.rgb * lerp(_BottomTint.rgb, _TopTint.rgb, i.uv.y);
+                albedo = TreeLeafState(albedo, burn, age);
+
+                float3 V = normalize(_WorldSpaceCameraPos - i.posWS);
+                float3 col = TreeSoftLight(albedo, i.normalWS, V, _Wrap, _RimPower, _Translucency);
+
+                // Glow lembut di tepi siluet (alpha rendah dekat cutoff)
+                float edge = 1.0 - smoothstep(_Cutoff, _Cutoff + _EdgeWidth, tex.a);
+                col += _GlowColor.rgb * edge * _GlowStrength;
+
+                col = TreeHaze(col, i.posWS);
+                return half4(col, 1);
+            }
+            ENDHLSL
+        }
+    }
+}
