@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6ae89a9eb3bdf941aae8c0d3c017715, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: Assembly-CSharp::SeasonsOfGrooves.GameConfig
+  gridRadius: 6
+  tileSize: 3
+  tileGap: 0.06
+  startClearRadius: 0
+  flattenTerrain: 1
+  edgeBlend: 0.25
+  cloneTerrainData: 1
+  minTileHeight: 0.2
+  showOverlay: 1
+  overlayLift: 0.15
+  layerOvergrown: -1
+  layerClear: -1
+  layerPlanted: -1
+  layerResidue: -1
+  colorOvergrown: {r: 0.25, g: 0.45, b: 0.15, a: 0.45}
+  colorClear: {r: 0.78, g: 0.65, b: 0.42, a: 0.3}
+  colorPlanted: {r: 0.3, g: 0.75, b: 0.3, a: 0.12}
+  colorResidue: {r: 0.2, g: 0.18, b: 0.18, a: 0.55}
+  colorBurning: {r: 1, g: 0.4, b: 0.05, a: 0.6}
+  seasonDuration: 60
+  seasonBlendSeconds: 3
+  seasonsToLive: 4
+  growthSecondsPerStage: 15
+  treeMaxHp: 100
+  burnDamagePerSecond: 8
+  fireSpreadInterval: 2
+  fireSpreadChance: 0.2
+  planterMoveSpeed: 7
+  workReach: 1.4
+  clearSeconds: 1.2
+  plantSeconds: 0.8
+  waterSeconds: 1
+  shooSeconds: 0.4
+  shooRadius: 3.5
+  waveBaseCount: 2
+  waveGrowthPerYear: 1
+  waveMaxCount: 8
+  spawnMargin: 6
