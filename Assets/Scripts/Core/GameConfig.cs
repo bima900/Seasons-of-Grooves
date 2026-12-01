@@ -98,11 +98,6 @@ namespace SeasonsOfGrooves
         public float holdSecondsToRepel = 2.5f;
         [Tooltip("Radius klik pada intruder di layar (piksel).")]
         public float holdPickRadiusPx = 70f;
-        [Tooltip("Klik / intruder yang lebih jauh dari ini (meter) membuat roh teleport, bukan berjalan.")]
-        public bool teleportEnabled = true;
-        [Min(1f)] public float teleportDistance = 25f;
-        [Tooltip("Jeda minimum antar teleport (detik nyata).")]
-        public float teleportCooldownSeconds = 0.4f;
 
         [Header("Intruder (GDD bagian 7)")]
         [Min(1f)] public float spawnIntervalSeconds = 120f;

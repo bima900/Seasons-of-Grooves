@@ -30,7 +30,6 @@ namespace SeasonsOfGrooves
         Intruder holdTarget;
         float holdTimer;
         bool holdWorking;
-        float nextTeleportTime;
 
         public void Init(GameConfig config, HexGrid hexGrid, TerrainHexBinder terrainBinder,
                          GardenService gardenService, IPlanterAvatar planterAvatar)
@@ -109,12 +108,6 @@ namespace SeasonsOfGrooves
         {
             CancelJob();
             holdTarget = i; holdTimer = 0f; holdWorking = false;
-
-            // Intruder jauh: roh muncul di dekatnya (di sisi yang menghadap roh).
-            Vector3 ip = i.transform.position;
-            Vector3 dir = transform.position - ip; dir.y = 0f;
-            dir = dir.sqrMagnitude < 1e-4f ? Vector3.back : dir.normalized;
-            TryTeleport(ip, ip + dir * (cfg.workReach * 0.8f));
         }
 
         void UpdateHold(Mouse mouse, Vector2 sp)
@@ -171,23 +164,6 @@ namespace SeasonsOfGrooves
             if (dist > 0.01f) transform.rotation = Quaternion.LookRotation(to);
         }
 
-        // ------------------------------------------------------------ teleport
-        /// Kalau `target` lebih jauh dari teleportDistance (XZ), roh langsung pindah ke `landing`.
-        bool TryTeleport(Vector3 target, Vector3 landing)
-        {
-            if (!cfg.teleportEnabled || Time.unscaledTime < nextTeleportTime) return false;
-            Vector3 from = transform.position;
-            Vector3 d = target - from; d.y = 0f;
-            if (d.magnitude <= cfg.teleportDistance) return false;
-
-            landing.y = terrain.SampleHeight(landing.x, landing.z);
-            transform.position = landing;
-            nextTeleportTime = Time.unscaledTime + cfg.teleportCooldownSeconds;
-            avatar?.SetMoving(false);
-            avatar?.OnTeleported(from, landing);
-            return true;
-        }
-
         // ------------------------------------------------------------ klik tanah
         void QueueJob(Vector3 point)
         {
@@ -199,7 +175,6 @@ namespace SeasonsOfGrooves
             CancelJob();
             job = new Job { tool = tool, tile = tile, point = tile.center };
             hasJob = true;
-            TryTeleport(job.point, job.point);
         }
 
         /// Mode Auto: api -> Water; semak/sisa -> Clear; tanah bersih -> Plant.

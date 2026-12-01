@@ -21,7 +21,5 @@ namespace SeasonsOfGrooves
         void SetMode(SpiritMode mode) { }
         /// Titik dunia target aksi berikutnya (tetesan hujan jatuh di sini saat Water).
         void SetActionPoint(Vector3 worldPoint) { }
-        /// Dipanggil SETELAH roh dipindahkan (teleport) dari `from` ke `to`.
-        void OnTeleported(Vector3 from, Vector3 to) { }
     }
 }
