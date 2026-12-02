@@ -3,33 +3,65 @@ using UnityEngine;
 
 namespace SeasonsOfGrooves
 {
-    /// Penyebaran api ke pohon di petak tetangga. Terpisah dari TreeActor supaya
-    /// aturan api bisa diganti/dimatikan tanpa menyentuh logika pohon.
+    /// Tick api (1 tick = fireTickSeconds detik game, ikut percepatan):
+    ///   tiap tick        : pohon terbakar kehilangan burnDamagePerTick HP
+    ///   tiap N tick (4)  : tiap pohon terbakar mencoba menyulut 6 tetangga hex dengan peluang per tahap target
+    /// Terpisah dari TreeActor supaya aturan api bisa diganti/dimatikan tanpa menyentuh logika pohon.
     public class FireSystem : MonoBehaviour
     {
         HexGrid grid;
         GameConfig cfg;
+        GameClock clock;
         float timer;
+        int tickCount;
         readonly List<TreeActor> buffer = new List<TreeActor>();
 
-        public void Init(GameConfig config, HexGrid hexGrid) { cfg = config; grid = hexGrid; }
+        public void Init(GameConfig config, HexGrid hexGrid, GameClock gameClock)
+        {
+            cfg = config; grid = hexGrid; clock = gameClock;
+        }
 
         void Update()
         {
             if (grid == null) return;
-            timer += Time.deltaTime;
-            if (timer < cfg.fireSpreadInterval) return;
-            timer = 0f;
+            timer += clock.DeltaTime;
+            int guard = 0;
+            while (timer >= cfg.fireTickSeconds && guard++ < 10)
+            {
+                timer -= cfg.fireTickSeconds;
+                Tick();
+            }
+            if (guard >= 10) timer = 0f;
+        }
+
+        void Tick()
+        {
+            if (TreeActor.Burning.Count == 0) return;
+            tickCount++;
+            bool spread = tickCount % cfg.spreadEveryTicks == 0;
 
             buffer.Clear();
             buffer.AddRange(TreeActor.Burning);
-            foreach (var burning in buffer)
+            foreach (var b in buffer)
             {
-                if (!burning || burning.Tile == null) continue;
-                foreach (var n in grid.Neighbors(burning.Tile))
-                    if (n.tree != null && !n.tree.IsBurning && Random.value < cfg.fireSpreadChance)
-                        n.tree.Ignite();
+                if (!b) continue;
+                b.BurnTick(cfg.burnDamagePerTick);
+                if (!spread || b.IsDead || !b.IsBurning || b.Tile == null) continue;
+
+                foreach (var n in grid.Neighbors(b.Tile))
+                {
+                    var t = n.tree;
+                    if (t != null && !t.IsBurning && !t.IsDead && Random.value < ChanceFor(t.Stage))
+                        t.Ignite();
+                }
             }
+        }
+
+        float ChanceFor(int stage)
+        {
+            var a = cfg.spreadChanceByStage;
+            if (a == null || a.Length == 0) return 0f;
+            return a[Mathf.Clamp(stage, 0, a.Length - 1)];
         }
     }
 }

@@ -2,17 +2,22 @@ using UnityEngine;
 
 namespace SeasonsOfGrooves
 {
-    /// Siklus petak: Overgrown -> Clear -> Planted -> (pohon gugur / terbakar) -> Residue -> Clear -> ...
+    /// Siklus petak: Overgrown -> Clear -> Planted -> (pohon gugur / terbakar / ditebang) -> Residue -> Clear -> ...
     public enum TileState { Overgrown, Clear, Planted, Residue }
 
     /// Data satu petak hex. Tidak punya GameObject sendiri (ringan untuk grid besar).
     public class HexTile
     {
         public readonly HexCoord coord;
-        /// Posisi dunia pusat petak; y = tinggi terrain di pusat (setelah diratakan).
+        /// Posisi dunia pusat petak; y = tinggi terrain di pusat.
         public Vector3 center;
         public TileState state;
         public TreeActor tree;
+
+        /// Dekorasi (semak/bunga) sudah tumbuh di petak ini. Hilang hanya saat petak terkena api.
+        public bool hasDecor;
+        /// Seed penempatan dekorasi (supaya bisa dibangun ulang persis saat load).
+        public int decorSeed;
 
         public bool IsBurning => tree != null && tree.IsBurning;
 

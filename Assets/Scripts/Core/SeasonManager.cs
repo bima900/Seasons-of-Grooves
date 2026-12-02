@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace SeasonsOfGrooves
 {
-    /// Pemilik jam musim. Satu-satunya yang memanggil TreeGlobals.Apply (shader pohon).
-    /// Modul lain cukup subscribe ke SeasonChanged.
+    /// Pemilik jam musim (berdasarkan GameClock). Satu-satunya yang memanggil TreeGlobals.Apply (shader pohon).
+    /// Modul lain cukup subscribe ke SeasonChanged. Tidak lagi memicu spawn intruder.
     public class SeasonManager : MonoBehaviour
     {
         public int Index { get; private set; }
@@ -18,31 +18,33 @@ namespace SeasonsOfGrooves
 
         SeasonProfile[] seasons;
         GameConfig cfg;
+        GameClock clock;
         float timer;
         SeasonProfile blendFrom;
         float blendT = 1f;
 
-        public void Init(GameConfig config, SeasonProfile[] profiles)
+        public void Init(GameConfig config, GameClock gameClock, SeasonProfile[] profiles)
         {
-            cfg = config; seasons = profiles; Index = 0; timer = 0f;
+            cfg = config; clock = gameClock; seasons = profiles; Index = 0; timer = 0f;
             blendFrom = Current; blendT = 1f;
             PushGlobals(Current, Current, 1f);
         }
 
-        float DurationOf(SeasonProfile p) => p.durationSeconds > 0f ? p.durationSeconds : cfg.seasonDuration;
+        float DurationOf(SeasonProfile p) => p.durationSeconds > 0f ? p.durationSeconds : cfg.SeasonLengthSeconds;
 
         void Update()
         {
             if (seasons == null || Paused) return;
 
+            float dt = clock.DeltaTime;
             float dur = DurationOf(Current);
-            timer += Time.deltaTime;
+            timer += dt;
             Progress01 = Mathf.Clamp01(timer / dur);
             if (timer >= dur) Advance();
 
             if (blendT < 1f)
             {
-                blendT = cfg.seasonBlendSeconds <= 0f ? 1f : Mathf.Min(1f, blendT + Time.deltaTime / cfg.seasonBlendSeconds);
+                blendT = cfg.seasonBlendSeconds <= 0f ? 1f : Mathf.Min(1f, blendT + dt / cfg.seasonBlendSeconds);
                 PushGlobals(blendFrom, Current, blendT);
             }
         }

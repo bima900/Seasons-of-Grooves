@@ -8,6 +8,7 @@ namespace SeasonsOfGrooves
     {
         HexGrid grid;
         GameConfig cfg;
+        GameClock clock;
         SeasonManager seasons;
         GameObject treePrefab, firePrefab;
         Transform treeRoot;
@@ -15,10 +16,11 @@ namespace SeasonsOfGrooves
         public event System.Action<TreeActor, TreeDeathCause> TreeDied;
         public event System.Action<TreeActor> TreePlanted;
 
-        public void Init(GameConfig config, HexGrid hexGrid, SeasonManager seasonManager,
+        public void Init(GameConfig config, HexGrid hexGrid, GameClock gameClock, SeasonManager seasonManager,
                          GameObject tree, GameObject fireEffect)
         {
-            cfg = config; grid = hexGrid; seasons = seasonManager; treePrefab = tree; firePrefab = fireEffect;
+            cfg = config; grid = hexGrid; clock = gameClock; seasons = seasonManager;
+            treePrefab = tree; firePrefab = fireEffect;
             treeRoot = new GameObject("Trees").transform;
             treeRoot.SetParent(transform, false);
         }
@@ -48,26 +50,30 @@ namespace SeasonsOfGrooves
 
             t.tree = actor;
             grid.SetState(t, TileState.Planted);
-            actor.Init(t, cfg, seasons, firePrefab);
+            actor.Init(t, cfg, clock, seasons, firePrefab);
             actor.Died += OnTreeDied;
-            actor.BurningChanged += a => grid.RefreshVisual(a.Tile);
+            actor.BurningChanged += OnBurningChanged;
             TreePlanted?.Invoke(actor);
             return actor;
         }
 
-        public bool Extinguish(HexTile t)
+        /// Satu sapuan hujan: kurangi meter api. Return true kalau api padam.
+        public bool ApplyWater(HexTile t)
         {
             if (!CanWater(t)) return false;
-            t.tree.Extinguish();
-            return true;
+            return t.tree.ApplyWater(cfg.waterPerStroke);
         }
+
+        void OnBurningChanged(TreeActor a) => grid.RefreshVisual(a.Tile);   // murah: hanya warna overlay
 
         void OnTreeDied(TreeActor a, TreeDeathCause cause)
         {
+            a.Died -= OnTreeDied;
+            a.BurningChanged -= OnBurningChanged;
             HexTile t = a.Tile;
             t.tree = null;
             Destroy(a.gameObject);
-            grid.SetState(t, TileState.Residue);      // sisa harus dibersihkan sebelum tanam lagi
+            grid.SetState(t, TileState.Residue);      // abu / tunggul / sisa: harus dibersihkan sebelum tanam lagi
             TreeDied?.Invoke(a, cause);
         }
 

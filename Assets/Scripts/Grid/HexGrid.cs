@@ -16,7 +16,12 @@ namespace SeasonsOfGrooves
         /// Pusat grid di bidang XZ dunia.
         public Vector2 Origin { get; private set; }
         /// Jari-jari kasar seluruh grid dalam meter (untuk spawn / despawn / kamera).
-        public float WorldRadius => Radius * TileSize * Sqrt3 + TileSize;
+        public float WorldRadius { get; private set; }
+        /// Petak terdekat ke Origin (titik mulai roh dan fokus kamera). null kalau tidak ada petak yang lolos.
+        public HexTile AnchorTile { get; private set; }
+        public Vector3 AnchorPosition => AnchorTile != null
+            ? AnchorTile.center
+            : new Vector3(Origin.x, terrain != null ? terrain.SampleHeight(Origin.x, Origin.y) : 0f, Origin.y);
 
         public IReadOnlyCollection<HexTile> Tiles => tiles.Values;
         public event System.Action<HexTile> TileChanged;
@@ -30,6 +35,7 @@ namespace SeasonsOfGrooves
         GameObject[] overgrownPrefabs;
         GameObject residuePrefab;
         Transform overlayRoot, propRoot;
+        static readonly Color[] colorBuf = new Color[13];
 
         // ------------------------------------------------------------ build
         public void Build(GameConfig cfg, TerrainHexBinder terrainBinder, Vector2 originXZ,
@@ -42,33 +48,34 @@ namespace SeasonsOfGrooves
             overlayRoot = new GameObject("Tile Overlays").transform; overlayRoot.SetParent(transform, false);
             propRoot = new GameObject("Tile Props").transform; propRoot.SetParent(transform, false);
 
-            // Bentuk hexagon: semua (q,r) dengan jarak <= Radius dari pusat.
-            for (int q = -Radius; q <= Radius; q++)
+            // Grid prosedural: hanya petak yang datar, di atas air, dan bebas rintangan (lihat GridGenerator).
+            var coords = GridGenerator.Generate(this, cfg, terrain);
+            float anchorSqr = float.MaxValue, maxDist = 0f;
+            foreach (var c in coords)
             {
-                int r1 = Mathf.Max(-Radius, -q - Radius), r2 = Mathf.Min(Radius, -q + Radius);
-                for (int r = r1; r <= r2; r++)
-                {
-                    var c = new HexCoord(q, r);
-                    var t = new HexTile(c);
-                    Vector2 xz = CoordToWorldXZ(c);
-                    float y = terrain != null ? terrain.SampleHeight(xz.x, xz.y) : 0f;
-                    if (cfg.flattenTerrain && terrain != null && terrain.HasTerrain) y = Mathf.Max(y, cfg.minTileHeight);
-                    t.center = new Vector3(xz.x, y, xz.y);
-                    t.state = c.Length <= cfg.startClearRadius ? TileState.Clear : TileState.Overgrown;
-                    tiles.Add(c, t);
-                }
-            }
+                var t = new HexTile(c);
+                Vector2 xz = CoordToWorldXZ(c);
+                float y = terrain != null ? terrain.SampleHeight(xz.x, xz.y) : 0f;
+                t.center = new Vector3(xz.x, y, xz.y);
+                t.state = TileState.Overgrown;
+                tiles.Add(c, t);
 
-            if (terrain != null && terrain.HasTerrain)
-            {
-                terrain.WarnIfOutside(this);
-                if (cfg.flattenTerrain) terrain.FlattenToGrid(this, cfg);
+                float sqr = (xz - Origin).sqrMagnitude;
+                if (sqr < anchorSqr) { anchorSqr = sqr; AnchorTile = t; }
+                maxDist = Mathf.Max(maxDist, Mathf.Sqrt(sqr));
             }
+            WorldRadius = tiles.Count > 0 ? maxDist + TileSize : cfg.gridRadius * TileSize * Sqrt3 * 0.5f + TileSize;
+
+            if (AnchorTile != null)
+                foreach (var t in tiles.Values)
+                    if (HexCoord.Distance(t.coord, AnchorTile.coord) <= cfg.startClearRadius) t.state = TileState.Clear;
+
+            if (terrain != null && terrain.HasTerrain && cfg.flattenTerrain && tiles.Count > 0)
+                terrain.FlattenToGrid(this, cfg);
 
             if (cfg.showOverlay) BuildOverlays();
-            foreach (var t in tiles.Values) RefreshVisual(t);
+            foreach (var t in tiles.Values) ApplyState(t);
         }
-
         // ------------------------------------------------------------ geometri
         public Vector2 CoordToWorldXZ(HexCoord c) =>
             new Vector2(Origin.x + TileSize * Sqrt3 * (c.q + c.r * 0.5f),
@@ -104,17 +111,21 @@ namespace SeasonsOfGrooves
         public void SetState(HexTile t, TileState s)
         {
             t.state = s;
-            RefreshVisual(t);
+            ApplyState(t);
             TileChanged?.Invoke(t);
         }
 
-        /// Panggil juga saat sesuatu yang memengaruhi tampilan berubah tanpa ganti state (mis. mulai terbakar).
-        public void RefreshVisual(HexTile t)
+        /// Dipanggil saat state petak berubah: warna overlay + props + cat terrain.
+        void ApplyState(HexTile t)
         {
             UpdateOverlayColor(t);
             UpdateProp(t);
             if (terrain != null) terrain.PaintTile(this, t, Config.LayerFor(t.state));
         }
+
+        /// Murah: hanya warna overlay. Dipakai saat pohon mulai/berhenti terbakar (state tidak berubah),
+        /// supaya props tidak di-spawn ulang dan terrain tidak di-cat ulang.
+        public void RefreshVisual(HexTile t) => UpdateOverlayColor(t);
 
         // ------------------------------------------------------------ props (semak / sisa pohon)
         void UpdateProp(HexTile t)
@@ -212,9 +223,8 @@ namespace SeasonsOfGrooves
         {
             if (!overlays.TryGetValue(t, out var mesh)) return;
             Color c = t.IsBurning ? Config.colorBurning : Config.ColorFor(t.state);
-            var colors = new Color[13];
-            for (int i = 0; i < 13; i++) colors[i] = c;
-            mesh.colors = colors;
+            for (int i = 0; i < 13; i++) colorBuf[i] = c;
+            mesh.colors = colorBuf;   // setter menyalin array, buffer aman dipakai ulang
         }
     }
 }

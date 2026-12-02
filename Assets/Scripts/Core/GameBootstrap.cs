@@ -27,16 +27,28 @@ namespace SeasonsOfGrooves
         public GameObject residuePrefab;
         public Material overlayMaterial;
 
+        [Header("Dekorasi (prefab ber-LODGroup; kosong = placeholder)")]
+        public GameObject[] bushPrefabs;
+        public GameObject[] flowerPrefabs;
+
         [Header("Scene")]
         [Tooltip("Kosong = Terrain aktif di scene.")]
         public Terrain terrain;
         [Tooltip("Letakkan pusat grid di pusat Terrain. Matikan untuk memakai gridCenter di bawah.")]
         public bool centerOnTerrain = true;
         public Vector2 gridCenter;
+        [Tooltip("Kamera bebas berbasis Cinemachine 3. Mati = kamera dibingkai sekali (cara lama).")]
+        public bool useFreeCam = true;
+        [Tooltip("Opsional: CinemachineCamera yang sudah ada di scene. Kosong = dibuat otomatis.")]
+        public Unity.Cinemachine.CinemachineCamera cinemachineCamera;
         public bool frameCamera = true;
         public bool createHud = true;
 
         public HexGrid Grid { get; private set; }
+        public GameClock Clock { get; private set; }
+        public ForestStats Forest { get; private set; }
+        public DecorationService Decor { get; private set; }
+        public FreeCamController FreeCam { get; private set; }
         public SeasonManager Seasons { get; private set; }
         public GardenService Garden { get; private set; }
         public PlanterController Planter { get; private set; }
@@ -65,21 +77,36 @@ namespace SeasonsOfGrooves
             Grid = Add<HexGrid>("Hex Grid");
             Grid.Build(cfg, binder, origin, overlayMaterial, overgrownPrefabs, residuePrefab);
 
+            Clock = Add<GameClock>("Clock");
+            Clock.Init(cfg);
+
             Seasons = Add<SeasonManager>("Seasons");
-            Seasons.Init(cfg, profiles);
+            Seasons.Init(cfg, Clock, profiles);
 
             Garden = Add<GardenService>("Garden");
-            Garden.Init(cfg, Grid, Seasons, treePrefab, fireEffectPrefab);
+            Garden.Init(cfg, Grid, Clock, Seasons, treePrefab, fireEffectPrefab);
 
-            Add<FireSystem>("Fire").Init(cfg, Grid);
+            Forest = Add<ForestStats>("Forest Stats");
+            Forest.Init(Grid);
+
+            Decor = Add<DecorationService>("Decoration");
+            Decor.Init(cfg, Grid, binder, Garden, bushPrefabs, flowerPrefabs);
+
+            Add<FireSystem>("Fire").Init(cfg, Grid, Clock);
 
             var spawner = Add<IntruderSpawner>("Intruder Spawner");
-            spawner.Init(cfg, Grid, binder, Seasons);
+            spawner.Init(cfg, Grid, binder, Seasons, Clock, Forest);
 
             Planter = BuildPlanter(root.transform, cfg, binder);
 
-            if (createHud) Add<GameHud>("HUD").Init(Grid, Seasons, Planter, spawner);
-            if (frameCamera) FrameCamera(cfg, binder);
+            if (createHud) Add<GameHud>("HUD").Init(Grid, Clock, Seasons, Planter, spawner, Forest);
+            BillboardMath.PitchFollow = cfg.billboardPitchFollow;
+            if (useFreeCam)
+            {
+                FreeCam = Add<FreeCamController>("Free Cam");
+                FreeCam.Init(cfg, Grid, binder, Planter.transform, cinemachineCamera);
+            }
+            else if (frameCamera) FrameCamera(cfg, binder);
         }
 
         PlanterController BuildPlanter(Transform parent, GameConfig cfg, TerrainHexBinder binder)
@@ -88,17 +115,14 @@ namespace SeasonsOfGrooves
             if (planterPrefab) go = Instantiate(planterPrefab);
             else
             {
-                go = new GameObject("Planter (placeholder)");
-                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                Destroy(body.GetComponent<Collider>());
-                body.transform.SetParent(go.transform, false);
-                body.transform.localPosition = Vector3.up;
-                body.GetComponent<Renderer>().material.color = new Color(0.9f, 0.85f, 0.7f);
+                // Roh placeholder: billboard sprite 2D dengan animasi kode (lihat SpiritPlanterAvatar).
+                go = new GameObject("Spirit (placeholder)");
+                go.AddComponent<SpiritPlanterAvatar>();
             }
             go.transform.SetParent(parent, true);
 
             // Mulai di petak tengah.
-            Vector3 start = Grid.TryGetTile(new HexCoord(0, 0), out var c) ? c.center : Vector3.zero;
+            Vector3 start = Grid.AnchorPosition;
             go.transform.position = start;
 
             // Pilih avatar: yang sudah ada di prefab > Animator > placeholder.
@@ -119,7 +143,7 @@ namespace SeasonsOfGrooves
         {
             var cam = Camera.main;
             if (!cam) return;
-            Vector3 c = Grid.TryGetTile(new HexCoord(0, 0), out var t) ? t.center : Vector3.zero;
+            Vector3 c = Grid.AnchorPosition;
             float r = Grid.WorldRadius;
             cam.transform.position = c + new Vector3(0f, r * 1.1f, -r * 0.9f);
             cam.transform.LookAt(c);

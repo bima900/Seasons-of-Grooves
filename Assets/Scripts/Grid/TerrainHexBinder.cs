@@ -88,6 +88,22 @@ namespace SeasonsOfGrooves
                                  "atau perbesar Terrain; petak di luar batas tidak ikut diratakan.");
         }
 
+        /// Kemiringan permukaan (derajat) di titik dunia.
+        public float SampleSteepness(float x, float z)
+        {
+            if (!terrain) return 0f;
+            var td = terrain.terrainData; Vector3 tp = terrain.transform.position, ts = td.size;
+            return td.GetSteepness(Mathf.Clamp01((x - tp.x) / ts.x), Mathf.Clamp01((z - tp.z) / ts.z));
+        }
+
+        /// Posisi dunia semua pohon yang dicat di Terrain (TreeInstance).
+        public System.Collections.Generic.IEnumerable<Vector3> TreeWorldPositions()
+        {
+            if (!terrain) yield break;
+            var td = terrain.terrainData; Vector3 tp = terrain.transform.position, ts = td.size;
+            foreach (var t in td.treeInstances) yield return tp + Vector3.Scale(t.position, ts);
+        }
+
         // ------------------------------------------------------------ flatten
         /// Meratakan heightmap di bawah tiap petak ke tinggi pusat petak.
         /// Dihitung dari heightmap ASLI dalam satu pass (hasil tidak bergantung urutan petak).

@@ -5,9 +5,9 @@ namespace SeasonsOfGrooves
 {
     public enum IntruderPhase { Approach, Attack, Flee }
 
-    /// Dasar semua intruder musiman (hewan, dll). Alur: cari target -> dekati -> serang berkala
-    /// -> kabur setelah diusir (Shoo) sampai HP habis -> hilang di luar grid.
-    /// Subclass cukup menentukan: petak mana yang diincar (CanTarget) dan apa serangannya (Attack).
+    /// Dasar semua intruder. Alur GDD 7.2: cari pohon terdekat yang belum diincar -> dekati ->
+    /// berhenti actionSeconds -> beraksi SEKALI (Attack) -> kabur ke tepi peta.
+    /// Pemain bisa memaksa kabur lewat klik-tahan (Repel). Subclass cukup menentukan CanTarget dan Attack.
     public abstract class Intruder : MonoBehaviour
     {
         public static readonly List<Intruder> Active = new List<Intruder>();
@@ -16,21 +16,26 @@ namespace SeasonsOfGrooves
         static void ResetStatics() => Active.Clear();
 
         public IntruderDefinition Def { get; private set; }
-        public int Hp { get; private set; }
         public IntruderPhase Phase { get; private set; }
+        /// 0..1, diisi PlanterController saat pemain menahan klik pada intruder ini.
+        public float HoldProgress01 { get; set; }
+        /// Titik di badan intruder (untuk pemilihan klik di layar dan penanda progres).
+        public Vector3 FocusPoint => transform.position + Vector3.up * Def.placeholderScale;
 
         protected HexGrid Grid { get; private set; }
         protected TerrainHexBinder Terrain { get; private set; }
 
+        GameClock clock;
+        BillboardActor billboard;
         HexTile target;
-        float attackTimer, noTargetTimer;
+        float actionTimer, searchTimer, noTargetTimer;
         Vector2 fleeDir;
 
-        public void Init(IntruderDefinition def, HexGrid grid, TerrainHexBinder terrain)
+        public void Init(IntruderDefinition def, HexGrid grid, TerrainHexBinder terrain, GameClock gameClock)
         {
-            Def = def; Grid = grid; Terrain = terrain;
-            Hp = def.maxHp;
+            Def = def; Grid = grid; Terrain = terrain; clock = gameClock;
             Phase = IntruderPhase.Approach;
+            billboard = GetComponentInChildren<BillboardActor>();
             Active.Add(this);
             SnapToGround();
         }
@@ -39,30 +44,34 @@ namespace SeasonsOfGrooves
 
         /// Petak ini layak diincar sekarang?
         protected abstract bool CanTarget(HexTile t);
-        /// Dipanggil tiap attackInterval selama berada di dekat target.
+        /// Dipanggil SEKALI setelah menunggu di dekat target.
         protected abstract void Attack(HexTile t);
 
-        /// Diusir oleh penanam. HP habis -> kabur.
-        public void Shoo(int power = 1)
+        /// Diusir pemain (klik-tahan tuntas): langsung kabur tanpa beraksi.
+        public void Repel()
         {
             if (Phase == IntruderPhase.Flee) return;
-            Hp -= power;
-            if (Hp <= 0) BeginFlee();
+            target = null;
+            BeginFlee();
         }
 
         void Update()
         {
-            float dt = Time.deltaTime;
+            float dt = clock.DeltaTime;
             switch (Phase)
             {
                 case IntruderPhase.Approach:
                     if (!Valid(target))
                     {
+                        target = null;
+                        searchTimer -= dt;
+                        if (searchTimer > 0f) break;
+                        searchTimer = 0.25f;
                         target = FindTarget();
                         if (target == null)
                         {
-                            noTargetTimer += dt;
-                            if (noTargetTimer > 3f) BeginFlee();   // tidak ada yang bisa diganggu -> pergi
+                            noTargetTimer += 0.25f;
+                            if (noTargetTimer >= 3f) BeginFlee();   // tidak ada yang bisa diganggu -> pergi
                             break;
                         }
                         noTargetTimer = 0f;
@@ -70,30 +79,55 @@ namespace SeasonsOfGrooves
                     if (MoveToward(target.center, Def.moveSpeed * dt, Def.attackReach))
                     {
                         Phase = IntruderPhase.Attack;
-                        attackTimer = 0.4f;
+                        actionTimer = Random.Range(Def.actionSecondsMin, Mathf.Max(Def.actionSecondsMin, Def.actionSecondsMax));
                     }
                     break;
 
                 case IntruderPhase.Attack:
                     if (!Valid(target)) { target = null; Phase = IntruderPhase.Approach; break; }
-                    attackTimer -= dt;
-                    if (attackTimer <= 0f) { Attack(target); attackTimer = Def.attackInterval; }
+                    actionTimer -= dt;
+                    if (actionTimer <= 0f)
+                    {
+                        Attack(target);
+                        target = null;
+                        BeginFlee();
+                    }
                     break;
 
                 case IntruderPhase.Flee:
                     Vector3 p = transform.position;
-                    p.x += fleeDir.x * Def.moveSpeed * Def.fleeSpeedMultiplier * dt;
-                    p.z += fleeDir.y * Def.moveSpeed * Def.fleeSpeedMultiplier * dt;
+                    float step = Def.moveSpeed * Def.fleeSpeedMultiplier * dt;
+                    p.x += fleeDir.x * step;
+                    p.z += fleeDir.y * step;
                     transform.position = p;
                     transform.rotation = Quaternion.LookRotation(new Vector3(fleeDir.x, 0f, fleeDir.y));
                     float dx = p.x - Grid.Origin.x, dz = p.z - Grid.Origin.y;
-                    if (dx * dx + dz * dz > Mathf.Pow(Grid.WorldRadius + 4f, 2f)) Destroy(gameObject);
+                    if (dx * dx + dz * dz > Mathf.Pow(Grid.WorldRadius + 4f, 2f)) { Destroy(gameObject); return; }
                     break;
             }
             SnapToGround();
+            UpdatePose();
+        }
+
+        void UpdatePose()
+        {
+            if (!billboard) return;
+            if (Phase != IntruderPhase.Flee && HoldProgress01 > 0.01f) { billboard.SetPose(BillboardPose.Struggle); return; }
+            switch (Phase)
+            {
+                case IntruderPhase.Approach: billboard.SetPose(BillboardPose.Move); break;
+                case IntruderPhase.Attack: billboard.SetPose(BillboardPose.Work); break;
+                default: billboard.SetPose(BillboardPose.Flee); break;
+            }
         }
 
         bool Valid(HexTile t) => t != null && CanTarget(t);
+
+        bool ClaimedByOther(HexTile t)
+        {
+            foreach (var o in Active) if (o != this && o.target == t) return true;
+            return false;
+        }
 
         HexTile FindTarget()
         {
@@ -104,7 +138,7 @@ namespace SeasonsOfGrooves
                 if (!CanTarget(t)) continue;
                 float dx = t.center.x - p.x, dz = t.center.z - p.z;
                 float sqr = dx * dx + dz * dz;
-                if (sqr < bestSqr) { bestSqr = sqr; best = t; }
+                if (sqr < bestSqr && !ClaimedByOther(t)) { bestSqr = sqr; best = t; }
             }
             return best;
         }
@@ -112,6 +146,7 @@ namespace SeasonsOfGrooves
         void BeginFlee()
         {
             Phase = IntruderPhase.Flee;
+            HoldProgress01 = 0f;
             Vector2 away = new Vector2(transform.position.x - Grid.Origin.x, transform.position.z - Grid.Origin.y);
             fleeDir = away.sqrMagnitude < 0.01f ? Random.insideUnitCircle.normalized : away.normalized;
         }
