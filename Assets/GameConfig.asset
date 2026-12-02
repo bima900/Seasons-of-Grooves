@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6ae89a9eb3bdf941aae8c0d3c017715, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: Assembly-CSharp::SeasonsOfGrooves.GameConfig
+  tileSize: 3
+  tileGap: 0.06
+  startClearRadius: 0
+  gridRadius: 250
+  maxTiles: 0
+  maxSlopeDegrees: 45
+  maxHeightVariation: 3
+  minTileHeight: 5
+  obstacleMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  obstacleProbeFactor: 0.45
+  treesBlockTiles: 1
+  removeIsolatedTiles: 1
+  flattenTerrain: 1
+  edgeBlend: 0.25
+  cloneTerrainData: 1
+  showOverlay: 1
+  overlayLift: 0.15
+  layerOvergrown: -1
+  layerClear: -1
+  layerPlanted: -1
+  layerResidue: -1
+  colorOvergrown: {r: 0.25, g: 0.45, b: 0.15, a: 0.45}
+  colorClear: {r: 0.78, g: 0.65, b: 0.42, a: 0.3}
+  colorPlanted: {r: 0.3, g: 0.75, b: 0.3, a: 0.12}
+  colorResidue: {r: 0.2, g: 0.18, b: 0.18, a: 0.55}
+  colorBurning: {r: 1, g: 0.4, b: 0.05, a: 0.6}
+  secondsPerDay: 240
+  daysPerSeason: 3
+  autoSlowOnThreat: 1
+  seasonBlendSeconds: 3
+  seasonsToLive: 4
+  growthSecondsPerStage: 15
+  treeMaxHp: 100
+  decorFromStage: 2
+  bushMin: 1
+  bushMax: 2
+  flowerMin: 3
+  flowerMax: 5
+  decorInnerFactor: 0.3
+  decorOuterFactor: 0.75
+  decorSpacing: 0.7
+  fireTickSeconds: 1
+  burnDamagePerTick: 5
+  spreadEveryTicks: 4
+  spreadChanceByStage:
+  - 0
+  - 0.13
+  - 0.24
+  - 0.37
+  fireMeterMax: 100
+  waterPerStroke: 12
+  planterMoveSpeed: 7
+  workReach: 1.4
+  clearSeconds: 1.2
+  plantSeconds: 0.8
+  waterSeconds: 1
+  holdSecondsToRepel: 2.5
+  holdPickRadiusPx: 70
+  teleportEnabled: 1
+  teleportDistance: 25
+  teleportCooldownSeconds: 0.4
+  spawnIntervalSeconds: 120
+  minMatureToSpawn: 5
+  matureTreesPerIntruder: 5
+  maxIntruders: 6
+  densityThreshold: 0.8
+  spawnWarningSeconds: 3
+  spawnMargin: 6
+  camPanSpeed: 18
+  camFastMultiplier: 2.5
+  camOrbitSpeed: 0.25
+  camKeyRotateSpeed: 70
+  camZoomSpeed: 1
+  camMinRadius: 8
+  camMaxRadius: 120
+  camStartPitch: 50
+  camMinPitch: 15
+  camMaxPitch: 80
+  camFocusMargin: 20
+  billboardPitchFollow: 0.6
