@@ -10,16 +10,19 @@ namespace SeasonsOfGrooves
         GameConfig cfg;
         GameClock clock;
         SeasonManager seasons;
+        WeatherSystem weather;
         GameObject treePrefab, firePrefab;
         Transform treeRoot;
 
         public event System.Action<TreeActor, TreeDeathCause> TreeDied;
         public event System.Action<TreeActor> TreePlanted;
+        /// Semua pohon dihapus sekaligus (saat memuat save).
+        public event System.Action TreesCleared;
 
         public void Init(GameConfig config, HexGrid hexGrid, GameClock gameClock, SeasonManager seasonManager,
-                         GameObject tree, GameObject fireEffect)
+                         WeatherSystem weatherSystem, GameObject tree, GameObject fireEffect)
         {
-            cfg = config; grid = hexGrid; clock = gameClock; seasons = seasonManager;
+            cfg = config; grid = hexGrid; clock = gameClock; seasons = seasonManager; weather = weatherSystem;
             treePrefab = tree; firePrefab = fireEffect;
             treeRoot = new GameObject("Trees").transform;
             treeRoot.SetParent(transform, false);
@@ -39,7 +42,36 @@ namespace SeasonsOfGrooves
         public TreeActor Plant(HexTile t)
         {
             if (!CanPlant(t)) return null;
+            return SpawnTree(t);
+        }
 
+        /// Membuat pohon di petak lalu memulihkan keadaannya dari save (tanpa syarat CanPlant).
+        public TreeActor RestoreTree(HexTile t, TreeSave data)
+        {
+            if (t == null || t.tree != null) return null;
+            var a = SpawnTree(t);
+            a.Restore(data);
+            return a;
+        }
+
+        /// Hapus semua pohon sekarang (dipakai saat memuat save).
+        public void ClearAllTrees()
+        {
+            foreach (var t in grid.Tiles)
+            {
+                var a = t.tree;
+                if (a == null) continue;
+                a.Died -= OnTreeDied;
+                a.BurningChanged -= OnBurningChanged;
+                TreeActor.Burning.Remove(a);
+                t.tree = null;
+                Destroy(a.gameObject);
+            }
+            TreesCleared?.Invoke();
+        }
+
+        TreeActor SpawnTree(HexTile t)
+        {
             GameObject go = treePrefab
                 ? Instantiate(treePrefab, t.center, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), treeRoot)
                 : BuildPlaceholderTree(t.center);
@@ -50,18 +82,19 @@ namespace SeasonsOfGrooves
 
             t.tree = actor;
             grid.SetState(t, TileState.Planted);
-            actor.Init(t, cfg, clock, seasons, firePrefab);
+            actor.Init(t, cfg, clock, seasons, weather, firePrefab);
             actor.Died += OnTreeDied;
             actor.BurningChanged += OnBurningChanged;
             TreePlanted?.Invoke(actor);
             return actor;
         }
 
-        /// Satu sapuan hujan: kurangi meter api. Return true kalau api padam.
+        /// Satu sapuan hujan: kurangi meter api. Saat hujan, sapuan lebih efektif. Return true kalau api padam.
         public bool ApplyWater(HexTile t)
         {
             if (!CanWater(t)) return false;
-            return t.tree.ApplyWater(cfg.waterPerStroke);
+            float mult = weather != null ? weather.ExtinguishMultiplier : 1f;
+            return t.tree.ApplyWater(cfg.waterPerStroke * mult);
         }
 
         void OnBurningChanged(TreeActor a) => grid.RefreshVisual(a.Tile);   // murah: hanya warna overlay
@@ -83,18 +116,23 @@ namespace SeasonsOfGrooves
             root.transform.SetParent(treeRoot, false);
             root.transform.position = pos;
 
-            Transform Part(PrimitiveType type, Vector3 localPos, Vector3 scale, Color c)
+            Transform Part(PrimitiveType type, Vector3 localPos, Vector3 scale, Color c, Material shared = null)
             {
                 var p = GameObject.CreatePrimitive(type);
                 Destroy(p.GetComponent<Collider>());
                 p.transform.SetParent(root.transform, false);
                 p.transform.localPosition = localPos;
                 p.transform.localScale = scale;
-                p.GetComponent<Renderer>().material.color = c;
+                var r = p.GetComponent<Renderer>();
+                if (shared) r.sharedMaterial = shared; else r.material.color = c;
                 return p.transform;
             }
             Part(PrimitiveType.Cylinder, new Vector3(0f, 1f, 0f), new Vector3(0.35f, 1f, 0.35f), new Color(0.4f, 0.27f, 0.15f));
-            Part(PrimitiveType.Sphere, new Vector3(0f, 2.6f, 0f), Vector3.one * 2.2f, new Color(0.2f, 0.6f, 0.2f));
+
+            // Tajuk memakai shader LeafFill (daun hilang dari bawah saat musim gugur). Tanpa shader: warna biasa.
+            var green = new Color(0.2f, 0.6f, 0.2f);
+            Part(PrimitiveType.Sphere, new Vector3(0f, 2.6f, 0f), Vector3.one * 2.2f, green,
+                 LeafCoverGlobals.PlaceholderCrownMaterial(green));
             return root;
         }
     }

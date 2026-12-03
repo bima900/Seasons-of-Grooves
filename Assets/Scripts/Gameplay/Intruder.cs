@@ -47,6 +47,26 @@ namespace SeasonsOfGrooves
         /// Dipanggil SEKALI setelah menunggu di dekat target.
         protected abstract void Attack(HexTile t);
 
+        public IntruderSave Capture() => new IntruderSave
+        {
+            defName = Def.displayName, kind = (int)Def.kind, pos = transform.position, phase = (int)Phase,
+            actionTimer = actionTimer, searchTimer = searchTimer, noTargetTimer = noTargetTimer, fleeDir = fleeDir,
+            hasTarget = target != null,
+            targetQ = target != null ? target.coord.q : 0,
+            targetR = target != null ? target.coord.r : 0
+        };
+
+        /// Pulihkan keadaan persis (dipanggil setelah Init).
+        public void Restore(IntruderSave d)
+        {
+            Phase = (IntruderPhase)d.phase;
+            actionTimer = d.actionTimer; searchTimer = d.searchTimer; noTargetTimer = d.noTargetTimer;
+            fleeDir = d.fleeDir.sqrMagnitude > 0.0001f ? d.fleeDir : Vector2.right;
+            target = null;
+            if (d.hasTarget && Grid.TryGetTile(new HexCoord(d.targetQ, d.targetR), out var t)) target = t;
+            SnapToGround();
+        }
+
         /// Diusir pemain (klik-tahan tuntas): langsung kabur tanpa beraksi.
         public void Repel()
         {

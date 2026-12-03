@@ -30,6 +30,14 @@ namespace SeasonsOfGrooves
         public void Init(GameConfig config) { cfg = config; lastDay = 0; }
 
         public void SetSpeed(float s) => RequestedSpeed = s >= 1.5f ? 2f : 1f;
+
+        /// Pulihkan jam dari save (tanpa memicu DayChanged).
+        public void Restore(float totalSeconds, float requestedSpeed)
+        {
+            TotalSeconds = totalSeconds;
+            SetSpeed(requestedSpeed);
+            lastDay = Day;
+        }
         public void ToggleSpeed() => SetSpeed(RequestedSpeed > 1f ? 1f : 2f);
 
         void Update()

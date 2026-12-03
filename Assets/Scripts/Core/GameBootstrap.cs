@@ -48,6 +48,9 @@ namespace SeasonsOfGrooves
         public GameClock Clock { get; private set; }
         public ForestStats Forest { get; private set; }
         public DecorationService Decor { get; private set; }
+        public WeatherSystem Weather { get; private set; }
+        public FireSystem Fire { get; private set; }
+        public SaveManager Save { get; private set; }
         public FreeCamController FreeCam { get; private set; }
         public SeasonManager Seasons { get; private set; }
         public GardenService Garden { get; private set; }
@@ -83,8 +86,13 @@ namespace SeasonsOfGrooves
             Seasons = Add<SeasonManager>("Seasons");
             Seasons.Init(cfg, Clock, profiles);
 
+            Weather = Add<WeatherSystem>("Weather");
+            Weather.Init(cfg, Clock, Seasons);
+
             Garden = Add<GardenService>("Garden");
-            Garden.Init(cfg, Grid, Clock, Seasons, treePrefab, fireEffectPrefab);
+            Garden.Init(cfg, Grid, Clock, Seasons, Weather, treePrefab, fireEffectPrefab);
+
+            Add<LeafFallService>("Leaf Fall").Init(cfg, Clock, Seasons, Garden);
 
             Forest = Add<ForestStats>("Forest Stats");
             Forest.Init(Grid);
@@ -92,19 +100,25 @@ namespace SeasonsOfGrooves
             Decor = Add<DecorationService>("Decoration");
             Decor.Init(cfg, Grid, binder, Garden, bushPrefabs, flowerPrefabs);
 
-            Add<FireSystem>("Fire").Init(cfg, Grid, Clock);
+            Fire = Add<FireSystem>("Fire");
+            Fire.Init(cfg, Grid, Clock, Weather);
 
             var spawner = Add<IntruderSpawner>("Intruder Spawner");
             spawner.Init(cfg, Grid, binder, Seasons, Clock, Forest);
 
             Planter = BuildPlanter(root.transform, cfg, binder);
 
-            if (createHud) Add<GameHud>("HUD").Init(Grid, Clock, Seasons, Planter, spawner, Forest);
+            Save = Add<SaveManager>("Save");
+            Save.Init(cfg, Grid, Clock, Seasons, Weather, Garden, Decor, Fire, spawner, Planter, Forest);
+
+            if (createHud) Add<GameHud>("HUD").Init(Grid, Clock, Seasons, Planter, spawner, Forest, Weather, Save);
             BillboardMath.PitchFollow = cfg.billboardPitchFollow;
             if (useFreeCam)
             {
                 FreeCam = Add<FreeCamController>("Free Cam");
                 FreeCam.Init(cfg, Grid, binder, Planter.transform, cinemachineCamera);
+                Weather.SetFollow(FreeCam.Focus);
+                Save.SetFreeCam(FreeCam);
             }
             else if (frameCamera) FrameCamera(cfg, binder);
         }

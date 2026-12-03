@@ -56,6 +56,15 @@ namespace SeasonsOfGrooves
             avatar?.SetMode(m);
         }
 
+        /// Pindahkan roh ke posisi tertentu dan batalkan semua aksi (dipakai saat memuat save).
+        public void ResetTo(Vector3 position)
+        {
+            EndHold();
+            CancelJob();
+            transform.position = position;
+            avatar?.SetMoving(false);
+        }
+
         // ------------------------------------------------------------ input
         void HandleInput()
         {

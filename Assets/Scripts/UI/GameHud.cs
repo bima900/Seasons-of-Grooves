@@ -13,13 +13,16 @@ namespace SeasonsOfGrooves
         PlanterController planter;
         IntruderSpawner spawner;
         ForestStats forest;
+        WeatherSystem weather;
+        SaveManager save;
         Camera cam;
 
         public void Init(HexGrid hexGrid, GameClock gameClock, SeasonManager seasonManager,
-                         PlanterController planterController, IntruderSpawner intruderSpawner, ForestStats forestStats)
+                         PlanterController planterController, IntruderSpawner intruderSpawner,
+                         ForestStats forestStats, WeatherSystem weatherSystem, SaveManager saveManager)
         {
             grid = hexGrid; clock = gameClock; seasons = seasonManager;
-            planter = planterController; spawner = intruderSpawner; forest = forestStats;
+            planter = planterController; spawner = intruderSpawner; forest = forestStats; weather = weatherSystem; save = saveManager;
         }
 
         void Update()
@@ -31,6 +34,10 @@ namespace SeasonsOfGrooves
             if (kb.vKey.wasPressedThisFrame) spawner.ForceSpawn();
             if (kb.fKey.wasPressedThisFrame) IgniteRandomTree();
             if (kb.tKey.wasPressedThisFrame) clock.ToggleSpeed();
+            if (kb.rKey.wasPressedThisFrame) weather.ForceEpisode();
+            if (kb.f5Key.wasPressedThisFrame) save.Save(save.ManualSlot);
+            if (kb.f9Key.wasPressedThisFrame) save.Load(save.ManualSlot);
+            if (kb.f10Key.wasPressedThisFrame) save.Load(save.AutoSlot);
         }
 
         void IgniteRandomTree()
@@ -54,10 +61,13 @@ namespace SeasonsOfGrooves
         {
             if (grid == null) return;
 
-            GUILayout.BeginArea(new Rect(12, 12, 340, 330), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12, 12, 340, 420), GUI.skin.box);
             GUILayout.Label($"Hari {clock.Day + 1} | {seasons.Current.displayName} ({Mathf.RoundToInt(seasons.Progress01 * 100)}%)");
             GUILayout.Label($"Kecepatan: {clock.Speed:0}x" + (clock.SlowedByThreat ? " (turun otomatis)" : "") + "  [T]");
             GUILayout.Label($"Alat: {planter.Tool} | Roh: {planter.Mode}");
+            string w = weather.DisplayKind == WeatherKind.Rain ? $"Hujan (tumbuh x{weather.GrowthMultiplier:0.0}, api x{weather.FireSpreadMultiplier:0.0}, siram x{weather.ExtinguishMultiplier:0.0})"
+                     : weather.DisplayKind == WeatherKind.Snow ? "Salju (tanpa efek)" : "Cerah";
+            GUILayout.Label($"Cuaca: {w}  | Daun {seasons.LeafCover01 * 100f:0}%");
 
             GUILayout.Label($"Kerapatan {forest.Density * 100f:0}% (batas {spawner.DensityThreshold * 100f:0}%)  pohon {forest.Living}/{forest.Total}  dewasa {forest.Mature}");
             Rect r = GUILayoutUtility.GetRect(320, 10);
@@ -71,7 +81,9 @@ namespace SeasonsOfGrooves
             GUILayout.Space(6);
             GUILayout.Label("Klik: roh beraksi | Klik-tahan intruder: usir");
             GUILayout.Label("0 Auto  1 Bersihkan  2 Tanam  3 Siram");
-            GUILayout.Label("Debug: N musim  V intruder  F bakar  T 1x/2x");
+            GUILayout.Label("Debug: N musim  V intruder  F bakar  T 1x/2x  R cuaca");
+            GUILayout.Label("F5 simpan  F9 muat  F10 muat autosave");
+            if (save != null && Time.unscaledTime - save.LastMessageTime < 4f) GUILayout.Label(save.LastMessage);
             GUILayout.EndArea();
 
             // Penanda progres tahan di atas intruder.

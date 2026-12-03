@@ -14,6 +14,9 @@ Shader "Hutan/Tree_Leaf_Billboard"
         _GlowColor ("Glow Tepi", Color) = (1,0.95,0.8,1)
         _GlowStrength ("Glow Kekuatan", Range(0,1)) = 0.25
         _EdgeWidth ("Lebar Tepi Glow", Range(0.01,0.5)) = 0.2
+        // [LEAF FILL] rentang daun pada quad billboard (0 = kaki quad, 1 = puncak quad; = uv.y)
+        _LeafBottom ("Daun: Dasar (0-1 tinggi quad)", Range(0,1)) = 0
+        _LeafTop ("Daun: Puncak (0-1 tinggi quad)", Range(0,1)) = 1
     }
     SubShader
     {
@@ -31,6 +34,7 @@ Shader "Hutan/Tree_Leaf_Billboard"
             #pragma multi_compile_instancing
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "TreeCommon.hlsl"
+            #include "LeafFill.hlsl"   // [LEAF FILL]
 
             TEXTURE2D(_Atlas); SAMPLER(sampler_Atlas);
 
@@ -45,6 +49,8 @@ Shader "Hutan/Tree_Leaf_Billboard"
                 float _Translucency;
                 float _GlowStrength;
                 float _EdgeWidth;
+                float _LeafBottom;   // [LEAF FILL]
+                float _LeafTop;      // [LEAF FILL]
             CBUFFER_END
 
             #define STAGE_COUNT 4.0
@@ -88,6 +94,7 @@ Shader "Hutan/Tree_Leaf_Billboard"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
 
+                clip(SOG_LeafVisible(i.uv.y, _LeafBottom, _LeafTop));   // [LEAF FILL]
                 float stage = floor(UNITY_ACCESS_INSTANCED_PROP(Props, _Stage) + 0.5);
                 float2 uv = float2((i.uv.x + stage) / STAGE_COUNT, i.uv.y);
                 half4 tex = SAMPLE_TEXTURE2D(_Atlas, sampler_Atlas, uv);

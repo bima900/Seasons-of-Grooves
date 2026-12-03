@@ -5,7 +5,8 @@ namespace SeasonsOfGrooves
 {
     public enum TreeDeathCause { Aged, Burned, Chopped }
 
-    /// Logika satu pohon: tumbuh 4 tahap, menua (timer per pohon), bisa terbakar / ditebang.
+    /// Logika satu pohon: tumbuh 4 tahap (dipercepat hujan), menua (timer per pohon), bisa terbakar / ditebang.
+    /// Tutupan daun musiman TIDAK diurus di sini: shader daun membacanya dari global (LeafCoverGlobals).
     /// Damage api per tick dan penyebaran dikendalikan FireSystem. Tampilan lewat TreeVisual (opsional).
     public class TreeActor : MonoBehaviour
     {
@@ -16,6 +17,7 @@ namespace SeasonsOfGrooves
 
         public HexTile Tile { get; private set; }
         public int Stage { get; private set; }             // 0..3 (Benih, Tunas, Muda, Dewasa)
+        public float StageTimer => stageTimer;
         public float AgeSeconds { get; private set; }      // detik game sejak ditanam
         public float Hp { get; private set; }
         public float FireMeter { get; private set; }       // intensitas api; dikurangi brush hujan
@@ -25,7 +27,7 @@ namespace SeasonsOfGrooves
 
         public event System.Action<TreeActor, TreeDeathCause> Died;
         public event System.Action<TreeActor> BurningChanged;
-        /// (pohon, tahap baru). Dipanggil tiap naik tahap (dipakai dekorasi).
+        /// (pohon, tahap baru). Dipanggil tiap naik tahap (dipakai dekorasi). Tidak dipanggil saat Restore.
         public event System.Action<TreeActor, int> StageChanged;
 
         static readonly float[] FallbackScale = { 0.25f, 0.5f, 0.8f, 1f };
@@ -33,16 +35,18 @@ namespace SeasonsOfGrooves
         GameConfig cfg;
         GameClock clock;
         SeasonManager seasons;
+        WeatherSystem weather;
         TreeVisual visual;
         GameObject firePrefab, fireInstance;
         Vector3 fireBaseScale = Vector3.one;
         float stageTimer;
         bool dead;
 
-        public void Init(HexTile tile, GameConfig config, GameClock gameClock, SeasonManager seasonManager, GameObject fireEffect)
+        public void Init(HexTile tile, GameConfig config, GameClock gameClock, SeasonManager seasonManager,
+                         WeatherSystem weatherSystem, GameObject fireEffect)
         {
-            Tile = tile; cfg = config; clock = gameClock; seasons = seasonManager; firePrefab = fireEffect;
-            Hp = cfg.treeMaxHp;
+            Tile = tile; cfg = config; clock = gameClock; seasons = seasonManager; weather = weatherSystem; firePrefab = fireEffect;
+            Hp = cfg.treeMaxHp; FireMeter = 0f;
             visual = GetComponentInChildren<TreeVisual>();
             ApplyStage(); ApplyBurn(); ApplyAge(0f);
         }
@@ -55,15 +59,16 @@ namespace SeasonsOfGrooves
             float dt = clock.DeltaTime;
             if (dt <= 0f) return;
 
-            // Umur: timer per pohon, mulai saat ditanam (GDD: 4 musim).
+            // Umur: timer per pohon, mulai saat ditanam (3 siklus x 4 musim).
             AgeSeconds += dt;
             float life = cfg.TreeLifespanSeconds;
             if (AgeSeconds >= life) { Die(TreeDeathCause.Aged); return; }
 
-            // Tumbuh berhenti selama terbakar; melambat di musim yang punya growthMultiplier < 1 (salju).
+            // Tumbuh berhenti selama terbakar. Pengali musim (salju melambat) x pengali hujan (hujan mempercepat).
             if (!IsBurning && Stage < 3)
             {
-                float mult = seasons != null ? seasons.Current.growthMultiplier : 1f;
+                float mult = (seasons != null ? seasons.Current.growthMultiplier : 1f)
+                           * (weather != null ? weather.GrowthMultiplier : 1f);
                 stageTimer += dt * mult;
                 if (stageTimer >= cfg.growthSecondsPerStage)
                 {
@@ -79,17 +84,42 @@ namespace SeasonsOfGrooves
             if (AgeSeconds >= lastStart) ApplyAge(Mathf.InverseLerp(lastStart, life, AgeSeconds));
         }
 
+        // ---------------------------------------------------------------- save / load
+        public TreeSave Capture() => new TreeSave
+        {
+            stage = Stage, stageTimer = stageTimer, age = AgeSeconds, hp = Hp,
+            fireMeter = FireMeter, burning = IsBurning
+        };
+
+        /// Pulihkan keadaan persis (dipanggil setelah Init). Tidak memicu StageChanged.
+        public void Restore(TreeSave d)
+        {
+            Stage = Mathf.Clamp(d.stage, 0, 3);
+            stageTimer = d.stageTimer;
+            AgeSeconds = d.age;
+            Hp = Mathf.Clamp(d.hp, 0.01f, cfg.treeMaxHp);
+            ApplyStage(); ApplyBurn();
+
+            float life = cfg.TreeLifespanSeconds, lastStart = life - cfg.SeasonLengthSeconds;
+            ApplyAge(AgeSeconds >= lastStart ? Mathf.InverseLerp(lastStart, life, AgeSeconds) : 0f);
+
+            if (d.burning) Ignite(d.fireMeter);
+        }
+
         // ---------------------------------------------------------------- aksi dari luar
-        public void Ignite()
+        /// meter < 0 = penuh (api baru). Restore memberi meter yang tersimpan.
+        public void Ignite(float meter = -1f)
         {
             if (dead || IsBurning) return;
             IsBurning = true;
-            FireMeter = cfg.fireMeterMax;
+            FireMeter = meter < 0f ? cfg.fireMeterMax : Mathf.Min(meter, cfg.fireMeterMax);
             Burning.Add(this);
             fireInstance = firePrefab
                 ? Instantiate(firePrefab, transform.position, Quaternion.identity, transform)
                 : BuildFirePlaceholder();
             fireBaseScale = fireInstance.transform.localScale;
+            if (FireMeter < cfg.fireMeterMax)
+                fireInstance.transform.localScale = fireBaseScale * Mathf.Lerp(0.4f, 1f, FireMeter / cfg.fireMeterMax);
             BurningChanged?.Invoke(this);
         }
 

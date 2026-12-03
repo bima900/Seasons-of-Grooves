@@ -61,6 +61,54 @@ namespace SeasonsOfGrooves
             if (def) StartWarning(def);
         }
 
+        // ------------------------------------------------------------ save / load
+        public SpawnerSave Capture() => new SpawnerSave
+        {
+            timer = timer, warnTimer = warnTimer, warning = Warning, pendingX = pendingXZ.x, pendingZ = pendingXZ.y
+        };
+
+        public void Restore(SpawnerSave d)
+        {
+            timer = d.timer; warnTimer = d.warnTimer;
+            pendingXZ = new Vector2(d.pendingX, d.pendingZ);
+            Warning = d.warning;
+            if (Warning)
+            {
+                pendingDef = seasons.Current.intruder;
+                if (!pendingDef) Warning = false;
+                else PendingPosition = new Vector3(pendingXZ.x, terrain.SampleHeight(pendingXZ.x, pendingXZ.y), pendingXZ.y);
+            }
+        }
+
+        public void ClearIntruders()
+        {
+            foreach (var i in new System.Collections.Generic.List<Intruder>(Intruder.Active))
+            {
+                Intruder.Active.Remove(i);
+                if (i) Destroy(i.gameObject);
+            }
+        }
+
+        public void RestoreIntruder(IntruderSave d)
+        {
+            var def = FindDefinition(d.defName, (IntruderKind)d.kind);
+            if (!def) return;
+            var intruder = Spawn(def, new Vector2(d.pos.x, d.pos.z));
+            intruder.Restore(d);
+        }
+
+        IntruderDefinition FindDefinition(string defName, IntruderKind kind)
+        {
+            IntruderDefinition byKind = null;
+            foreach (var p in seasons.Profiles)
+            {
+                if (!p || !p.intruder) continue;
+                if (p.intruder.displayName == defName) return p.intruder;
+                if (byKind == null && p.intruder.kind == kind) byKind = p.intruder;
+            }
+            return byKind;
+        }
+
         void StartWarning(IntruderDefinition def)
         {
             pendingDef = def;
@@ -86,7 +134,7 @@ namespace SeasonsOfGrooves
             return terrain.ClampToBounds(xz, 2f);
         }
 
-        void Spawn(IntruderDefinition def, Vector2 xz)
+        Intruder Spawn(IntruderDefinition def, Vector2 xz)
         {
             Vector3 pos = new Vector3(xz.x, terrain.SampleHeight(xz.x, xz.y) + def.groundOffset, xz.y);
 
@@ -99,6 +147,7 @@ namespace SeasonsOfGrooves
                 go.AddComponent<IntruderAnimatorDriver>();
 
             intruder.Init(def, grid, terrain, clock);
+            return intruder;
         }
 
         static Intruder AddBehaviour(GameObject go, IntruderKind kind)
