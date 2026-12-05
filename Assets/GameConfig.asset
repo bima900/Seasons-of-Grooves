@@ -15,14 +15,14 @@ MonoBehaviour:
   tileSize: 3
   tileGap: 0.06
   startClearRadius: 0
-  gridRadius: 20
+  gridRadius: 40
   maxTiles: 0
   maxSlopeDegrees: 30
   maxHeightVariation: 2
-  minTileHeight: 5
+  minTileHeight: 10
   obstacleMask:
     serializedVersion: 2
-    m_Bits: 4294967295
+    m_Bits: 256
   obstacleProbeFactor: 0.45
   treesBlockTiles: 1
   removeIsolatedTiles: 1
@@ -48,6 +48,9 @@ MonoBehaviour:
   seasonsPerCycle: 4
   growthSecondsPerStage: 120
   treeMaxHp: 100
+  treeOffsetFactor: 0.25
+  treeScaleJitter: 0.1
+  treePopSeconds: 0.35
   rainDensity: 0.12
   snowDensity: 0.05
   weatherFadeSeconds: 3
@@ -98,14 +101,14 @@ MonoBehaviour:
   camPanSpeed: 18
   camFastMultiplier: 2.5
   camOrbitSpeed: 0.25
-  camKeyRotateSpeed: 70
   camZoomSpeed: 1.67
   camMinRadius: 8
   camMaxRadius: 120
   camStartPitch: 50
-  camMinPitch: 15
-  camMaxPitch: 80
-  camFocusMargin: 20
+  camPitchLimits: {x: -60, y: 88}
+  camMaxDistanceFromGrid: 150
+  camMaxHeightAboveTerrain: 250
+  camLockCursorWhileLooking: 1
   camSmoothTime: 0.15
   camOrbitAroundCursor: 1
   camZoomToCursor: 1

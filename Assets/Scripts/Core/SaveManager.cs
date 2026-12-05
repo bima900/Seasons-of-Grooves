@@ -102,7 +102,7 @@ namespace SeasonsOfGrooves
                 var ts = new TileSave
                 {
                     q = t.coord.q, r = t.coord.r, state = (int)t.state,
-                    hasDecor = t.hasDecor, decorSeed = t.decorSeed, hasTree = hasTree
+                    hasDecor = t.hasDecor, decorSeed = t.decorSeed, hasTree = hasTree, treeSeed = t.treeSeed
                 };
                 if (hasTree) ts.tree = t.tree.Capture();
                 d.tiles.Add(ts);
@@ -162,7 +162,10 @@ namespace SeasonsOfGrooves
             // 3) Pohon (tahap, umur, HP, api dipulihkan persis).
             foreach (var ts in d.tiles)
                 if (ts.hasTree && grid.TryGetTile(new HexCoord(ts.q, ts.r), out var tile))
+                {
+                    tile.treeSeed = ts.treeSeed;       // posisi/putaran/skala pohon sama persis
                     garden.RestoreTree(tile, ts.tree);
+                }
 
             // 4) Dekorasi dari seed.
             foreach (var t in grid.Tiles) if (t.hasDecor) decor.Restore(t);

@@ -1,0 +1,180 @@
+Shader "Hutan/Bush_Mesh"
+{
+    // Semak LOD0: leaf cards (alpha-test, dua sisi), normal bola, bayangan mengikuti alpha.
+    // Vertex color: R = gradasi, G = bobot angin, B = fase acak per kartu. UV0 = texture kartu.
+    Properties
+    {
+        _LeafTex ("Leaf Card (RGBA)", 2D) = "white" {}
+        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.4
+        _BottomColor ("Warna Bawah/Dalam", Color) = (0.3,0.55,0.45,1)
+        _TopColor ("Warna Atas/Luar", Color) = (0.7,0.95,0.6,1)
+        _Wrap ("Wrap Light", Range(0,1)) = 0.6
+        _RimPower ("Rim Power", Range(1,8)) = 3
+        _Translucency ("Translucency", Range(0,1)) = 0.35
+        _SphereNormal ("Normal Bola", Range(0,1)) = 0.7
+        _CanopyCenter ("Pusat Semak (object space)", Vector) = (0,0.4,0,0)
+        _SwayStrength ("Goyang", Range(0,3)) = 0.6
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode"="UniversalForward" }
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #include "TreeCommon.hlsl"
+
+            TEXTURE2D(_LeafTex); SAMPLER(sampler_LeafTex);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _LeafTex_ST;
+                float _Cutoff;
+                float4 _BottomColor;
+                float4 _TopColor;
+                float _Wrap;
+                float _RimPower;
+                float _Translucency;
+                float _SphereNormal;
+                float4 _CanopyCenter;
+                float _SwayStrength;
+            CBUFFER_END
+
+            float4 _BushTint; // global dari FoliageGlobals (alpha 0 = belum diisi)
+
+            struct Attributes { float4 pos : POSITION; float3 normal : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Varyings
+            {
+                float4 posCS : SV_POSITION; float3 posWS : TEXCOORD0; float3 normalWS : TEXCOORD1;
+                float3 sphereWS : TEXCOORD2; float grad : TEXCOORD3; float2 uv : TEXCOORD4;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings vert(Attributes v)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_TRANSFER_INSTANCE_ID(v, o);
+
+                float3 wp = TransformObjectToWorld(v.pos.xyz);
+                float3 pivot = float3(UNITY_MATRIX_M[0].w, UNITY_MATRIX_M[1].w, UNITY_MATRIX_M[2].w);
+                float w = TreeWindOffset(pivot, v.color.b) * v.color.g * v.color.g * _SwayStrength;
+                wp.x += w;
+                wp.y += abs(w) * -0.3;
+
+                o.posWS = wp;
+                o.posCS = TransformWorldToHClip(wp);
+                o.normalWS = TransformObjectToWorldNormal(v.normal);
+                o.sphereWS = TransformObjectToWorldNormal(normalize(v.pos.xyz - _CanopyCenter.xyz));
+                o.grad = v.color.r;
+                o.uv = TRANSFORM_TEX(v.uv, _LeafTex);
+                return o;
+            }
+
+            half4 frag(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                half4 tex = SAMPLE_TEXTURE2D(_LeafTex, sampler_LeafTex, i.uv);
+                clip(tex.a - _Cutoff);
+                TreeLODFade(i.posCS);
+
+                float burn = UNITY_ACCESS_INSTANCED_PROP(Props, _Burn);
+                float age  = UNITY_ACCESS_INSTANCED_PROP(Props, _Age);
+
+                float3 albedo = TreeLeafState(tex.rgb * lerp(_BottomColor.rgb, _TopColor.rgb, i.grad) * lerp(1.0, _BushTint.rgb, step(0.001, _BushTint.a)), burn, age);
+                float3 cardN = i.normalWS * IS_FRONT_VFACE(facing, 1.0, -1.0);
+                float3 N = normalize(lerp(cardN, i.sphereWS, _SphereNormal));
+                float3 V = normalize(_WorldSpaceCameraPos - i.posWS);
+                float3 col = TreeSoftLight(albedo, N, V, _Wrap, _RimPower, _Translucency);
+                col = TreeHaze(col, i.posWS);
+                return half4(col, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex vertShadow
+            #pragma fragment fragShadow
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "TreeCommon.hlsl"
+
+            TEXTURE2D(_LeafTex); SAMPLER(sampler_LeafTex);
+
+            // IDENTIK dengan pass ForwardLit (SRP Batcher)
+            CBUFFER_START(UnityPerMaterial)
+                float4 _LeafTex_ST;
+                float _Cutoff;
+                float4 _BottomColor;
+                float4 _TopColor;
+                float _Wrap;
+                float _RimPower;
+                float _Translucency;
+                float _SphereNormal;
+                float4 _CanopyCenter;
+                float _SwayStrength;
+            CBUFFER_END
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct ShadowAttributes { float4 pos : POSITION; float3 normal : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct ShadowVaryings { float4 posCS : SV_POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+
+            ShadowVaryings vertShadow(ShadowAttributes v)
+            {
+                ShadowVaryings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_TRANSFER_INSTANCE_ID(v, o);
+
+                float3 wp = TransformObjectToWorld(v.pos.xyz);
+                float3 pivot = float3(UNITY_MATRIX_M[0].w, UNITY_MATRIX_M[1].w, UNITY_MATRIX_M[2].w);
+                float w = TreeWindOffset(pivot, v.color.b) * v.color.g * v.color.g * _SwayStrength;
+                wp.x += w;
+                wp.y += abs(w) * -0.3;
+
+                float3 nWS = TransformObjectToWorldNormal(v.normal);
+            #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 lightDir = normalize(_LightPosition - wp);
+            #else
+                float3 lightDir = _LightDirection;
+            #endif
+                float4 posCS = TransformWorldToHClip(ApplyShadowBias(wp, nWS, lightDir));
+            #if UNITY_REVERSED_Z
+                posCS.z = min(posCS.z, UNITY_NEAR_CLIP_VALUE);
+            #else
+                posCS.z = max(posCS.z, UNITY_NEAR_CLIP_VALUE);
+            #endif
+                o.posCS = posCS;
+                o.uv = TRANSFORM_TEX(v.uv, _LeafTex);
+                return o;
+            }
+
+            half4 fragShadow(ShadowVaryings i) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                clip(SAMPLE_TEXTURE2D(_LeafTex, sampler_LeafTex, i.uv).a - _Cutoff);
+                TreeLODFade(i.posCS);
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+}

@@ -109,6 +109,13 @@ namespace SeasonsOfGrooves
                 Mathf.Lerp(a.hazeStrength, b.hazeStrength, t),
                 Mathf.Lerp(a.windAmplitude, b.windAmplitude, t),
                 Mathf.Lerp(a.windSpeed, b.windSpeed, t));
+
+            FoliageGlobals.Apply(
+                Color.Lerp(a.foliage.grassTint, b.foliage.grassTint, t),
+                Color.Lerp(a.foliage.bushTint, b.foliage.bushTint, t),
+                Color.Lerp(a.foliage.leafTint, b.foliage.leafTint, t),
+                Color.Lerp(a.foliage.petalTint, b.foliage.petalTint, t),
+                Mathf.Lerp(a.foliage.flowerBloom, b.foliage.flowerBloom, t));
         }
     }
 }

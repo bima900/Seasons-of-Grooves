@@ -43,6 +43,7 @@ namespace SeasonsOfGrooves
         public int q, r, state;
         public bool hasDecor;
         public int decorSeed;
+        public int treeSeed;
         public bool hasTree;
         public TreeSave tree = new TreeSave();
     }

@@ -46,6 +46,8 @@ namespace SeasonsOfGrooves
         protected abstract bool CanTarget(HexTile t);
         /// Dipanggil SEKALI setelah menunggu di dekat target.
         protected abstract void Attack(HexTile t);
+        /// true = setelah beraksi, cari target berikutnya (Penebang). false = langsung kabur (Pembakar).
+        protected virtual bool ContinueAfterAttack => false;
 
         public IntruderSave Capture() => new IntruderSave
         {
@@ -110,7 +112,8 @@ namespace SeasonsOfGrooves
                     {
                         Attack(target);
                         target = null;
-                        BeginFlee();
+                        if (ContinueAfterAttack) { Phase = IntruderPhase.Approach; searchTimer = 0f; noTargetTimer = 0f; }
+                        else BeginFlee();
                     }
                     break;
 

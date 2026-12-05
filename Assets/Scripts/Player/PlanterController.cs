@@ -1,19 +1,23 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace SeasonsOfGrooves
 {
-    public enum PlanterTool { Auto, Clear, Plant, Water }
+    /// Aksi roh dipilih OTOMATIS menurut petak yang diklik (tidak ada mode/alat manual).
+    public enum PlanterTool { None, Clear, Plant, Water }
 
-    /// Roh penanam: input + gerak + durasi aksi (waktu NYATA, bukan waktu game).
-    ///   Klik kiri pada tanah     : roh menuju titik itu dan beraksi (Auto memilih: siram api > bersihkan > tanam)
-    ///   Klik-TAHAN pada intruder : roh menerornya; tuntas setelah holdSecondsToRepel -> intruder kabur
-    ///   0..3                     : Auto, Clear, Plant, Water (debug / paksa alat)
-    /// Wujud roh Scary selama ada intruder di peta, kembali Calm saat peta bersih.
+    /// Roh penanam: input + gerak + durasi aksi (waktu NYATA, bukan waktu game). Semua input lewat GameInput (bisa di-remap).
+    ///   Klik pada petak            : api -> Siram | semak/sisa -> Bersihkan | tanah bersih -> Tanam
+    ///                                (hujan hanya bisa dipanggil ke pohon yang BENAR-BENAR terbakar)
+    ///   Klik-TAHAN pada intruder   : roh menerornya; tuntas setelah holdSecondsToRepel -> intruder kabur
+    /// Petak di bawah kursor menyala bila ada aksi yang bisa dilakukan; wujud roh Scary selama ada intruder.
     public class PlanterController : MonoBehaviour
     {
-        public PlanterTool Tool { get; set; } = PlanterTool.Auto;
         public SpiritMode Mode { get; private set; } = SpiritMode.Calm;
+        /// Aksi yang terjadi bila petak di bawah kursor diklik sekarang (None = tidak ada).
+        public PlanterTool HoverAction { get; private set; }
+        public HexTile HoverTile { get; private set; }
+        /// Intruder di bawah kursor (klik-tahan untuk mengusir).
+        public Intruder HoverIntruder { get; private set; }
 
         struct Job { public PlanterTool tool; public HexTile tile; public Vector3 point; }
 
@@ -22,6 +26,7 @@ namespace SeasonsOfGrooves
         TerrainHexBinder terrain;
         GardenService garden;
         IPlanterAvatar avatar;
+        GameInput input;
         Camera cam;
 
         Job job; bool hasJob, working;
@@ -33,9 +38,9 @@ namespace SeasonsOfGrooves
         float nextTeleportTime;
 
         public void Init(GameConfig config, HexGrid hexGrid, TerrainHexBinder terrainBinder,
-                         GardenService gardenService, IPlanterAvatar planterAvatar)
+                         GardenService gardenService, IPlanterAvatar planterAvatar, GameInput gameInput)
         {
-            cfg = config; grid = hexGrid; terrain = terrainBinder; garden = gardenService; avatar = planterAvatar;
+            cfg = config; grid = hexGrid; terrain = terrainBinder; garden = gardenService; avatar = planterAvatar; input = gameInput;
             avatar?.SetMode(SpiritMode.Calm);
         }
 
@@ -68,29 +73,42 @@ namespace SeasonsOfGrooves
         // ------------------------------------------------------------ input
         void HandleInput()
         {
-            var kb = Keyboard.current;
-            if (kb != null)
-            {
-                if (kb.digit0Key.wasPressedThisFrame) Tool = PlanterTool.Auto;
-                if (kb.digit1Key.wasPressedThisFrame) Tool = PlanterTool.Clear;
-                if (kb.digit2Key.wasPressedThisFrame) Tool = PlanterTool.Plant;
-                if (kb.digit3Key.wasPressedThisFrame) Tool = PlanterTool.Water;
-            }
-
-            var mouse = Mouse.current;
-            if (mouse == null) return;
             if (!cam) cam = Camera.main;
             if (!cam) return;
-            Vector2 sp = mouse.position.ReadValue();
+            Vector2 sp = input.Point.ReadValue<Vector2>();
 
-            if (holdTarget != null) { UpdateHold(mouse, sp); return; }
-            if (!mouse.leftButton.wasPressedThisFrame) return;
+            if (holdTarget != null) { UpdateHold(sp); return; }
 
-            var hit = PickIntruder(sp);
-            if (hit != null) { BeginHold(hit); return; }
+            // Kursor terkunci = pemain sedang melihat dengan kamera bebas: jangan memilih apa pun.
+            bool locked = Cursor.lockState == CursorLockMode.Locked;
+            UpdateHover(sp, locked);
+            if (locked || !input.Interact.WasPressedThisFrame()) return;
 
-            Ray ray = cam.ScreenPointToRay(sp);
-            if (terrain.Raycast(ray, out Vector3 point)) QueueJob(point);
+            if (HoverIntruder != null) { BeginHold(HoverIntruder); return; }
+            if (HoverTile != null && HoverAction != PlanterTool.None) QueueJob(HoverTile, HoverAction);
+        }
+
+        void UpdateHover(Vector2 sp, bool locked)
+        {
+            HoverIntruder = locked ? null : PickIntruder(sp);
+
+            HexTile tile = null;
+            if (!locked && HoverIntruder == null && terrain.Raycast(cam.ScreenPointToRay(sp), out Vector3 p))
+                tile = grid.GetTileAtWorld(p);
+
+            HoverTile = tile;
+            HoverAction = Resolve(tile);
+            grid.SetHover(HoverAction != PlanterTool.None ? tile : null);
+        }
+
+        /// Otomatis: api -> Siram; semak/sisa -> Bersihkan; tanah bersih -> Tanam. Selain itu tidak ada aksi.
+        PlanterTool Resolve(HexTile tile)
+        {
+            if (tile == null) return PlanterTool.None;
+            if (garden.CanWater(tile)) return PlanterTool.Water;
+            if (garden.CanClear(tile)) return PlanterTool.Clear;
+            if (garden.CanPlant(tile)) return PlanterTool.Plant;
+            return PlanterTool.None;
         }
 
         // ------------------------------------------------------------ klik-tahan intruder
@@ -117,6 +135,8 @@ namespace SeasonsOfGrooves
         void BeginHold(Intruder i)
         {
             CancelJob();
+            grid.SetHover(null);
+            HoverAction = PlanterTool.None; HoverTile = null;
             holdTarget = i; holdTimer = 0f; holdWorking = false;
 
             // Intruder jauh: roh muncul di dekatnya (di sisi yang menghadap roh).
@@ -126,11 +146,11 @@ namespace SeasonsOfGrooves
             TryTeleport(ip, ip + dir * (cfg.workReach * 0.8f));
         }
 
-        void UpdateHold(Mouse mouse, Vector2 sp)
+        void UpdateHold(Vector2 sp)
         {
             // Toleransi lebih longgar saat menahan: intruder masih berjalan sementara kursor diam.
             if (!holdTarget || holdTarget.Phase == IntruderPhase.Flee ||
-                !mouse.leftButton.isPressed || !IsNear(holdTarget, sp, cfg.holdPickRadiusPx * 2f))
+                !input.Interact.IsPressed() || !IsNear(holdTarget, sp, cfg.holdPickRadiusPx * 2f))
             { EndHold(); return; }
 
             holdTimer += Time.deltaTime;
@@ -197,27 +217,14 @@ namespace SeasonsOfGrooves
             return true;
         }
 
-        // ------------------------------------------------------------ klik tanah
-        void QueueJob(Vector3 point)
+        // ------------------------------------------------------------ klik petak
+        void QueueJob(HexTile tile, PlanterTool tool)
         {
-            HexTile tile = grid.GetTileAtWorld(point);
-            if (tile == null) return;                                   // di luar grid
-            PlanterTool tool = Tool == PlanterTool.Auto ? Resolve(tile) : Tool;
-            if (tool == PlanterTool.Auto) return;                       // tidak ada yang bisa dilakukan
-
+            if (tile == null || tool == PlanterTool.None) return;
             CancelJob();
             job = new Job { tool = tool, tile = tile, point = tile.center };
             hasJob = true;
             TryTeleport(job.point, job.point);
-        }
-
-        /// Mode Auto: api -> Water; semak/sisa -> Clear; tanah bersih -> Plant.
-        PlanterTool Resolve(HexTile tile)
-        {
-            if (garden.CanWater(tile)) return PlanterTool.Water;
-            if (garden.CanClear(tile)) return PlanterTool.Clear;
-            if (garden.CanPlant(tile)) return PlanterTool.Plant;
-            return PlanterTool.Auto;
         }
 
         // ------------------------------------------------------------ gerak + kerja

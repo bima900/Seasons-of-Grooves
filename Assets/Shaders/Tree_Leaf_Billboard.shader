@@ -6,8 +6,14 @@ Shader "Hutan/Tree_Leaf_Billboard"
         _Atlas ("Atlas Daun (4 tahap)", 2D) = "white" {}
         _BottomTint ("Tint Bawah", Color) = (0.9,0.95,1,1)
         _TopTint ("Tint Atas", Color) = (1.1,1.1,1,1)
+        _Columns ("Atlas: jumlah kolom (1 = tanpa potong)", Float) = 1
+        _Rows ("Atlas: jumlah baris", Float) = 1
+        _CropMin ("Crop min (U,V) di dalam cell", Vector) = (0,0,0,0)
+        _CropMax ("Crop max (U,V) di dalam cell", Vector) = (1,1,0,0)
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.35
         _Tilt ("Condong ke arah kamera", Range(0,1)) = 0.35
+        _PivotBottom ("Pivot: 0 = pusat quad, 1 = dasar quad", Range(0,1)) = 0
+        _DebugQuad ("DEBUG: 1 = area quad, 2 = seluruh texture", Range(0,2)) = 0
         _Wrap ("Wrap Light", Range(0,1)) = 0.6
         _RimPower ("Rim Power", Range(1,8)) = 3
         _Translucency ("Translucency", Range(0,1)) = 0.35
@@ -42,8 +48,15 @@ Shader "Hutan/Tree_Leaf_Billboard"
                 float4 _BottomTint;
                 float4 _TopTint;
                 float4 _GlowColor;
+                float4 _Atlas_ST;
+                float _Columns;
+                float _Rows;
+                float4 _CropMin;
+                float4 _CropMax;
                 float _Cutoff;
                 float _Tilt;
+                float _PivotBottom;
+                float _DebugQuad;
                 float _Wrap;
                 float _RimPower;
                 float _Translucency;
@@ -54,6 +67,23 @@ Shader "Hutan/Tree_Leaf_Billboard"
             CBUFFER_END
 
             #define STAGE_COUNT 4.0
+
+            // Atlas grid: Kolom x Baris, stage 0 = cell kiri-atas, lanjut ke kanan lalu ke bawah.
+            // Tiling/Offset (_Atlas_ST) bekerja DI DALAM cell; area di luar cell dibuang (tidak bocor ke cell tetangga).
+            float2 TreeAtlasUV(float2 uv, float stage, float2 grid, float4 st, float2 cropMin, float2 cropMax, out float inside)
+            {
+                stage = min(stage, grid.x * grid.y - 1.0); // atlas 1 gambar: semua stage memakai cell 0
+                float2 c = uv * st.xy + st.zw;
+                inside = (all(c >= 0.0) && all(c <= 1.0)) ? 1.0 : 0.0;
+                c = saturate(c);
+                c = lerp(cropMin, cropMax, c); // potong sub-area gambar (UV 0..1, titik 0,0 di kiri-bawah)
+                float col = fmod(stage, grid.x);
+                float rowFromTop = floor(stage / grid.x);
+                float rowFromBottom = grid.y - 1.0 - rowFromTop;
+                return (c + float2(col, rowFromBottom)) / grid;
+            }
+
+            float4 _LeafTint; // global dari FoliageGlobals (alpha 0 = belum diisi)
 
             struct Attributes { float4 pos : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -78,12 +108,16 @@ Shader "Hutan/Tree_Leaf_Billboard"
                 float3 up = normalize(lerp(float3(0,1,0), UNITY_MATRIX_V[1].xyz, _Tilt));
                 float3 toCam = normalize(_WorldSpaceCameraPos - pivot);
 
-                float h = v.pos.y + 0.5;
-                float3 wp = pivot + right * (v.pos.x * scale.x) + up * (h * scale.y);
+                // Posisi dari UV (0..1), BUKAN dari vertex mesh: tidak peduli ukuran/pivot mesh quad.
+                // Quad selalu berukuran (scale.x, scale.y) dan berpusat di origin objek.
+                float qx = v.uv.x - 0.5;
+                float h = v.uv.y;
+                float yLocal = lerp(v.uv.y - 0.5, h, _PivotBottom);
+                float3 wp = pivot + right * (qx * scale.x) + up * (yLocal * scale.y);
                 wp += right * TreeWindOffset(pivot, 0) * h * h;
 
                 // Normal palsu berbentuk kubah supaya billboard terasa bervolume
-                o.normalWS = normalize(right * v.pos.x * 1.4 + float3(0,1,0) * (h - 0.4) * 1.2 + toCam * 0.8);
+                o.normalWS = normalize(right * qx * 1.4 + float3(0,1,0) * (h - 0.4) * 1.2 + toCam * 0.8);
                 o.posWS = wp;
                 o.posCS = TransformWorldToHClip(wp);
                 o.uv = v.uv;
@@ -96,8 +130,12 @@ Shader "Hutan/Tree_Leaf_Billboard"
 
                 clip(SOG_LeafVisible(i.uv.y, _LeafBottom, _LeafTop));   // [LEAF FILL]
                 float stage = floor(UNITY_ACCESS_INSTANCED_PROP(Props, _Stage) + 0.5);
-                float2 uv = float2((i.uv.x + stage) / STAGE_COUNT, i.uv.y);
+                float inside;
+                float2 uv = TreeAtlasUV(i.uv, stage, float2(_Columns, _Rows), _Atlas_ST, _CropMin.xy, _CropMax.xy, inside);
                 half4 tex = SAMPLE_TEXTURE2D(_Atlas, sampler_Atlas, uv);
+                if (_DebugQuad > 1.5) { half4 raw = SAMPLE_TEXTURE2D(_Atlas, sampler_Atlas, i.uv); return half4(lerp(float3(1,0,1), raw.rgb, raw.a), 1); } // DEBUG 2
+                tex.a *= inside;
+                if (_DebugQuad > 0.5) return half4(lerp(float3(1,0,1), tex.rgb, step(_Cutoff, tex.a)), 1); // DEBUG
                 clip(tex.a - _Cutoff);
                 TreeLODFade(i.posCS);
 
@@ -105,6 +143,7 @@ Shader "Hutan/Tree_Leaf_Billboard"
                 float age  = UNITY_ACCESS_INSTANCED_PROP(Props, _Age);
 
                 float3 albedo = tex.rgb * lerp(_BottomTint.rgb, _TopTint.rgb, i.uv.y);
+                albedo *= lerp(1.0, _LeafTint.rgb, step(0.001, _LeafTint.a));
                 albedo = TreeLeafState(albedo, burn, age);
 
                 float3 V = normalize(_WorldSpaceCameraPos - i.posWS);

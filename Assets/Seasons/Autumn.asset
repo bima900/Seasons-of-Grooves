@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5677a80ab9b48884e8c8364ea249ebb5, type: 3}
+  m_Name: Autumn
+  m_EditorClassIdentifier: Assembly-CSharp::SeasonsOfGrooves.SeasonProfile
+  displayName: Autumn
+  durationSeconds: 0
+  growthMultiplier: 1
+  intruder: {fileID: 0}
+  precipitation: 1
+  precipitationChance: 0.3
+  episodeSeconds: {x: 60, y: 150}
+  rainGrowthMultiplier: 1.3
+  leafCoverEnd: 0
+  seasonTint: {r: 1, g: 0.65, b: 0.3, a: 1}
+  shadowTint: {r: 0.55, g: 0.42, b: 0.55, a: 1}
+  rimColor: {r: 0.4, g: 0.25, b: 0.12, a: 1}
+  hazeColor: {r: 0.9, g: 0.75, b: 0.6, a: 1}
+  hazeStart: 22
+  hazeEnd: 75
+  hazeStrength: 0.65
+  windAmplitude: 0.08
+  windSpeed: 2
+  foliage:
+    grassTint: {r: 1, g: 0.9, b: 0.7, a: 1}
+    bushTint: {r: 1, g: 0.9, b: 0.75, a: 1}
+    leafTint: {r: 1, g: 0.95, b: 0.85, a: 1}
+    petalTint: {r: 1, g: 0.8, b: 0.7, a: 1}
+    flowerBloom: 0.15

@@ -1,10 +1,9 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-
 namespace SeasonsOfGrooves
 {
     /// HUD debug sederhana (IMGUI). Boleh dihapus kapan saja: tidak ada modul lain yang bergantung.
-    ///   N : musim berikutnya   V : munculkan intruder   F : bakar satu pohon   T : kecepatan 1x/2x
+    /// Semua tombol dibaca dari GameInput (teks bantuan ikut berubah bila di-remap).
     public class GameHud : MonoBehaviour
     {
         HexGrid grid;
@@ -15,29 +14,29 @@ namespace SeasonsOfGrooves
         ForestStats forest;
         WeatherSystem weather;
         SaveManager save;
+        GameInput controls;
         Camera cam;
 
         public void Init(HexGrid hexGrid, GameClock gameClock, SeasonManager seasonManager,
                          PlanterController planterController, IntruderSpawner intruderSpawner,
-                         ForestStats forestStats, WeatherSystem weatherSystem, SaveManager saveManager)
+                         ForestStats forestStats, WeatherSystem weatherSystem, SaveManager saveManager, GameInput gameInput)
         {
             grid = hexGrid; clock = gameClock; seasons = seasonManager;
-            planter = planterController; spawner = intruderSpawner; forest = forestStats; weather = weatherSystem; save = saveManager;
+            planter = planterController; spawner = intruderSpawner; forest = forestStats; weather = weatherSystem;
+            save = saveManager; controls = gameInput;
         }
 
         void Update()
         {
             if (grid == null) return;
-            var kb = Keyboard.current;
-            if (kb == null) return;
-            if (kb.nKey.wasPressedThisFrame) seasons.Advance();
-            if (kb.vKey.wasPressedThisFrame) spawner.ForceSpawn();
-            if (kb.fKey.wasPressedThisFrame) IgniteRandomTree();
-            if (kb.tKey.wasPressedThisFrame) clock.ToggleSpeed();
-            if (kb.rKey.wasPressedThisFrame) weather.ForceEpisode();
-            if (kb.f5Key.wasPressedThisFrame) save.Save(save.ManualSlot);
-            if (kb.f9Key.wasPressedThisFrame) save.Load(save.ManualSlot);
-            if (kb.f10Key.wasPressedThisFrame) save.Load(save.AutoSlot);
+            if (controls.DebugNextSeason.WasPressedThisFrame()) seasons.Advance();
+            if (controls.DebugSpawn.WasPressedThisFrame()) spawner.ForceSpawn();
+            if (controls.DebugIgnite.WasPressedThisFrame()) IgniteRandomTree();
+            if (controls.SpeedToggle.WasPressedThisFrame()) clock.ToggleSpeed();
+            if (controls.DebugWeather.WasPressedThisFrame()) weather.ForceEpisode();
+            if (controls.SaveGame.WasPressedThisFrame()) save.Save(save.ManualSlot);
+            if (controls.LoadGame.WasPressedThisFrame()) save.Load(save.ManualSlot);
+            if (controls.LoadAuto.WasPressedThisFrame()) save.Load(save.AutoSlot);
         }
 
         void IgniteRandomTree()
@@ -57,14 +56,16 @@ namespace SeasonsOfGrooves
             GUI.color = old;
         }
 
+        static string Keys(UnityEngine.InputSystem.InputAction a) => a.GetBindingDisplayString();
+
         void OnGUI()
         {
             if (grid == null) return;
 
-            GUILayout.BeginArea(new Rect(12, 12, 340, 420), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12, 12, 380, 470), GUI.skin.box);
             GUILayout.Label($"Hari {clock.Day + 1} | {seasons.Current.displayName} ({Mathf.RoundToInt(seasons.Progress01 * 100)}%)");
-            GUILayout.Label($"Kecepatan: {clock.Speed:0}x" + (clock.SlowedByThreat ? " (turun otomatis)" : "") + "  [T]");
-            GUILayout.Label($"Alat: {planter.Tool} | Roh: {planter.Mode}");
+            GUILayout.Label($"Kecepatan: {clock.Speed:0}x" + (clock.SlowedByThreat ? " (turun otomatis)" : "") + $"  [{Keys(controls.SpeedToggle)}]");
+            GUILayout.Label($"Roh: {planter.Mode}");
             string w = weather.DisplayKind == WeatherKind.Rain ? $"Hujan (tumbuh x{weather.GrowthMultiplier:0.0}, api x{weather.FireSpreadMultiplier:0.0}, siram x{weather.ExtinguishMultiplier:0.0})"
                      : weather.DisplayKind == WeatherKind.Snow ? "Salju (tanpa efek)" : "Cerah";
             GUILayout.Label($"Cuaca: {w}  | Daun {seasons.LeafCover01 * 100f:0}%");
@@ -79,12 +80,27 @@ namespace SeasonsOfGrooves
             else GUILayout.Label($"Spawn berikutnya: {Mathf.RoundToInt(spawner.Timer01 * 100)}%");
 
             GUILayout.Space(6);
-            GUILayout.Label("Klik: roh beraksi | Klik-tahan intruder: usir");
-            GUILayout.Label("0 Auto  1 Bersihkan  2 Tanam  3 Siram");
-            GUILayout.Label("Debug: N musim  V intruder  F bakar  T 1x/2x  R cuaca");
-            GUILayout.Label("F5 simpan  F9 muat  F10 muat autosave");
+            GUILayout.Label($"Klik [{Keys(controls.Interact)}]: aksi otomatis (siram / bersihkan / tanam) | tahan pada intruder: usir");
+            GUILayout.Label($"Kamera: [{Keys(controls.Move)}] terbang sesuai pandangan, [{Keys(controls.Vertical)}] turun/naik, [{Keys(controls.Fast)}] cepat");
+            GUILayout.Label($"[{Keys(controls.LookHold)}] tahan: lihat | [{Keys(controls.OrbitModifier)}]+itu: orbit | [{Keys(controls.PanHold)}]: geser | scroll: zoom | [{Keys(controls.FocusSpirit)}]: ke roh");
+            GUILayout.Label($"Debug: [{Keys(controls.DebugNextSeason)}] musim  [{Keys(controls.DebugSpawn)}] intruder  [{Keys(controls.DebugIgnite)}] bakar  [{Keys(controls.DebugWeather)}] cuaca");
+            GUILayout.Label($"[{Keys(controls.SaveGame)}] simpan  [{Keys(controls.LoadGame)}] muat  [{Keys(controls.LoadAuto)}] muat autosave");
             if (save != null && Time.unscaledTime - save.LastMessageTime < 4f) GUILayout.Label(save.LastMessage);
             GUILayout.EndArea();
+
+            // Petunjuk aksi di dekat kursor (aksi otomatis menurut petak).
+            if (Cursor.lockState != CursorLockMode.Locked)
+            {
+                string hint = planter.HoverIntruder != null ? "Tahan untuk mengusir"
+                            : planter.HoverAction == PlanterTool.Water ? "Siram"
+                            : planter.HoverAction == PlanterTool.Clear ? "Bersihkan"
+                            : planter.HoverAction == PlanterTool.Plant ? "Tanam" : null;
+                if (hint != null)
+                {
+                    Vector2 p = controls.Point.ReadValue<Vector2>();
+                    GUI.Box(new Rect(p.x + 18f, Screen.height - p.y + 8f, 150f, 24f), hint);
+                }
+            }
 
             // Penanda progres tahan di atas intruder.
             if (!cam) cam = Camera.main;
@@ -97,6 +113,5 @@ namespace SeasonsOfGrooves
                 Bar(new Rect(s.x - 30f, Screen.height - s.y, 60f, 6f), i.HoldProgress01, new Color(1f, 0.6f, 0.1f));
             }
         }
-
     }
 }

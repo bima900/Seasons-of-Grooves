@@ -6,8 +6,9 @@ namespace SeasonsOfGrooves
     public enum TreeDeathCause { Aged, Burned, Chopped }
 
     /// Logika satu pohon: tumbuh 4 tahap (dipercepat hujan), menua (timer per pohon), bisa terbakar / ditebang.
-    /// Tutupan daun musiman TIDAK diurus di sini: shader daun membacanya dari global (LeafCoverGlobals).
-    /// Damage api per tick dan penyebaran dikendalikan FireSystem. Tampilan lewat TreeVisual (opsional).
+    /// Tampilan: PREFAB PER TAHAP (visualPrefabs[0..3] = Benih, Tunas, Muda, Dewasa). Saat tahap berganti, prefab
+    /// lama diganti prefab tahap baru (dengan animasi muncul). Tanpa prefab sama sekali = pohon placeholder
+    /// (anak-anak objek ini) yang diskalakan per tahap. Tutupan daun musiman dibaca shader dari global.
     public class TreeActor : MonoBehaviour
     {
         public static readonly List<TreeActor> Burning = new List<TreeActor>();
@@ -36,19 +37,25 @@ namespace SeasonsOfGrooves
         GameClock clock;
         SeasonManager seasons;
         WeatherSystem weather;
+        GameObject[] visualPrefabs;       // null = mode placeholder
+        float visualScale = 1f;
+        GameObject visualInstance, currentPrefab;
         TreeVisual visual;
+        float popT = 1f;
+        float lastAge;
         GameObject firePrefab, fireInstance;
         Vector3 fireBaseScale = Vector3.one;
         float stageTimer;
         bool dead;
 
         public void Init(HexTile tile, GameConfig config, GameClock gameClock, SeasonManager seasonManager,
-                         WeatherSystem weatherSystem, GameObject fireEffect)
+                         WeatherSystem weatherSystem, GameObject fireEffect, GameObject[] stagePrefabs, float scale)
         {
-            Tile = tile; cfg = config; clock = gameClock; seasons = seasonManager; weather = weatherSystem; firePrefab = fireEffect;
+            Tile = tile; cfg = config; clock = gameClock; seasons = seasonManager; weather = weatherSystem;
+            firePrefab = fireEffect; visualPrefabs = stagePrefabs; visualScale = scale;
             Hp = cfg.treeMaxHp; FireMeter = 0f;
-            visual = GetComponentInChildren<TreeVisual>();
-            ApplyStage(); ApplyBurn(); ApplyAge(0f);
+            RefreshVisual(false);
+            ApplyBurn(); ApplyAge(0f);
         }
 
         void OnDestroy() => Burning.Remove(this);
@@ -56,6 +63,14 @@ namespace SeasonsOfGrooves
         void Update()
         {
             if (dead || clock == null) return;
+
+            // Animasi muncul prefab tahap baru (waktu nyata).
+            if (popT < 1f && visualInstance)
+            {
+                popT = Mathf.Min(1f, popT + Time.deltaTime / Mathf.Max(0.05f, cfg.treePopSeconds));
+                visualInstance.transform.localScale = Vector3.one * (visualScale * Mathf.Max(0.01f, EaseOutBack(popT)));
+            }
+
             float dt = clock.DeltaTime;
             if (dt <= 0f) return;
 
@@ -74,7 +89,7 @@ namespace SeasonsOfGrooves
                 {
                     stageTimer -= cfg.growthSecondsPerStage;
                     Stage++;
-                    ApplyStage();
+                    RefreshVisual(true);
                     StageChanged?.Invoke(this, Stage);
                 }
             }
@@ -98,7 +113,7 @@ namespace SeasonsOfGrooves
             stageTimer = d.stageTimer;
             AgeSeconds = d.age;
             Hp = Mathf.Clamp(d.hp, 0.01f, cfg.treeMaxHp);
-            ApplyStage(); ApplyBurn();
+            RefreshVisual(false); ApplyBurn();
 
             float life = cfg.TreeLifespanSeconds, lastStart = life - cfg.SeasonLengthSeconds;
             ApplyAge(AgeSeconds >= lastStart ? Mathf.InverseLerp(lastStart, life, AgeSeconds) : 0f);
@@ -167,10 +182,42 @@ namespace SeasonsOfGrooves
         }
 
         // ---------------------------------------------------------------- tampilan
-        void ApplyStage()
+        GameObject PickPrefab(int stage)
         {
+            if (visualPrefabs == null || visualPrefabs.Length == 0) return null;
+            stage = Mathf.Clamp(stage, 0, visualPrefabs.Length - 1);
+            if (visualPrefabs[stage]) return visualPrefabs[stage];
+            for (int i = stage - 1; i >= 0; i--) if (visualPrefabs[i]) return visualPrefabs[i];
+            for (int i = stage + 1; i < visualPrefabs.Length; i++) if (visualPrefabs[i]) return visualPrefabs[i];
+            return null;
+        }
+
+        /// Pasang prefab untuk tahap saat ini (atau skalakan placeholder).
+        void RefreshVisual(bool pop)
+        {
+            if (visualPrefabs == null)
+            {
+                transform.localScale = Vector3.one * (FallbackScale[Mathf.Clamp(Stage, 0, 3)] * visualScale);
+                return;
+            }
+
+            GameObject prefab = PickPrefab(Stage);
+            if (!prefab) return;
+
+            if (prefab != currentPrefab || !visualInstance)
+            {
+                if (visualInstance) { visualInstance.SetActive(false); Destroy(visualInstance); }
+                visualInstance = Instantiate(prefab, transform);
+                visualInstance.transform.localPosition = Vector3.zero;
+                visualInstance.transform.localRotation = Quaternion.identity;
+                visualInstance.transform.localScale = Vector3.one * visualScale;
+                currentPrefab = prefab;
+                visual = visualInstance.GetComponentInChildren<TreeVisual>();
+                if (pop) { popT = 0f; visualInstance.transform.localScale = Vector3.one * (visualScale * 0.01f); }
+                ApplyBurn();
+                if (visual) visual.SetAge(lastAge);
+            }
             if (visual) visual.SetStage(Stage);
-            else transform.localScale = Vector3.one * FallbackScale[Mathf.Clamp(Stage, 0, 3)];
         }
 
         void ApplyBurn()
@@ -181,7 +228,15 @@ namespace SeasonsOfGrooves
 
         void ApplyAge(float a)
         {
+            lastAge = a;
             if (visual) visual.SetAge(a);
+        }
+
+        static float EaseOutBack(float t)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float u = t - 1f;
+            return 1f + c3 * u * u * u + c1 * u * u;
         }
 
         GameObject BuildFirePlaceholder()

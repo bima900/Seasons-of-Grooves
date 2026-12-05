@@ -44,6 +44,9 @@ namespace SeasonsOfGrooves
         public float hazeStart = 25f, hazeEnd = 80f, hazeStrength = 0.6f;
         public float windAmplitude = 0.05f, windSpeed = 1.5f;
 
+        [Header("Palet vegetasi (dikalikan di atas warna material dan seasonTint)")]
+        public FoliagePalette foliage = new FoliagePalette();
+
         /// Placeholder 4 musim. Plain = kering (tanpa hujan), Spring & Autumn = basah, Winter = salju.
         public static SeasonProfile[] CreateDefaults()
         {

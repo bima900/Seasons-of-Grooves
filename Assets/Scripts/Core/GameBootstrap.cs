@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace SeasonsOfGrooves
 {
@@ -18,9 +19,14 @@ namespace SeasonsOfGrooves
         [Header("Konfigurasi")]
         public GameConfig config;
         public SeasonProfile[] seasons;
+        [Tooltip("Aset Input Actions. Isi dengan Input/SeasonsOfGrooves.inputactions untuk mengedit/remap; kosong = bawaan kode.")]
+        public InputActionAsset inputActions;
 
         [Header("Aset (kosong = placeholder)")]
+        [Tooltip("Cadangan: dipakai untuk tahap yang slotnya kosong (prefab tunggal lama).")]
         public GameObject treePrefab;
+        [Tooltip("Prefab per tahap tumbuh: [0] Benih, [1] Tunas, [2] Muda, [3] Dewasa. Tiap prefab: LODGroup + TreeVisual.")]
+        public GameObject[] treeStagePrefabs = new GameObject[4];
         public GameObject planterPrefab;
         public GameObject fireEffectPrefab;
         public GameObject[] overgrownPrefabs;
@@ -45,6 +51,7 @@ namespace SeasonsOfGrooves
         public bool createHud = true;
 
         public HexGrid Grid { get; private set; }
+        public GameInput Controls { get; private set; }
         public GameClock Clock { get; private set; }
         public ForestStats Forest { get; private set; }
         public DecorationService Decor { get; private set; }
@@ -83,6 +90,9 @@ namespace SeasonsOfGrooves
             Clock = Add<GameClock>("Clock");
             Clock.Init(cfg);
 
+            Controls = Add<GameInput>("Input");
+            Controls.Init(inputActions);
+
             Seasons = Add<SeasonManager>("Seasons");
             Seasons.Init(cfg, Clock, profiles);
 
@@ -90,7 +100,7 @@ namespace SeasonsOfGrooves
             Weather.Init(cfg, Clock, Seasons);
 
             Garden = Add<GardenService>("Garden");
-            Garden.Init(cfg, Grid, Clock, Seasons, Weather, treePrefab, fireEffectPrefab);
+            Garden.Init(cfg, Grid, Clock, Seasons, Weather, treePrefab, treeStagePrefabs, fireEffectPrefab);
 
             Add<LeafFallService>("Leaf Fall").Init(cfg, Clock, Seasons, Garden);
 
@@ -111,12 +121,12 @@ namespace SeasonsOfGrooves
             Save = Add<SaveManager>("Save");
             Save.Init(cfg, Grid, Clock, Seasons, Weather, Garden, Decor, Fire, spawner, Planter, Forest);
 
-            if (createHud) Add<GameHud>("HUD").Init(Grid, Clock, Seasons, Planter, spawner, Forest, Weather, Save);
+            if (createHud) Add<GameHud>("HUD").Init(Grid, Clock, Seasons, Planter, spawner, Forest, Weather, Save, Controls);
             BillboardMath.PitchFollow = cfg.billboardPitchFollow;
             if (useFreeCam)
             {
                 FreeCam = Add<FreeCamController>("Free Cam");
-                FreeCam.Init(cfg, Grid, binder, Planter.transform, cinemachineCamera);
+                FreeCam.Init(cfg, Grid, binder, Planter.transform, Controls, cinemachineCamera);
                 Weather.SetFollow(FreeCam.Focus);
                 Save.SetFreeCam(FreeCam);
             }
@@ -149,7 +159,7 @@ namespace SeasonsOfGrooves
                     : go.AddComponent<PlaceholderPlanterAvatar>();
 
             var planter = go.AddComponent<PlanterController>();
-            planter.Init(cfg, Grid, binder, Garden, avatar);
+            planter.Init(cfg, Grid, binder, Garden, avatar, Controls);
             return planter;
         }
 

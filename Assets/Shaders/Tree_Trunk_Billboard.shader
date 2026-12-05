@@ -8,8 +8,14 @@ Shader "Hutan/Tree_Trunk_Billboard"
         _Atlas ("Atlas Batang (4 tahap)", 2D) = "white" {}
         _BottomTint ("Tint Dasar", Color) = (0.85,0.8,0.9,1)
         _TopTint ("Tint Ujung", Color) = (1,1,1,1)
+        _Columns ("Atlas: jumlah kolom (1 = tanpa potong)", Float) = 1
+        _Rows ("Atlas: jumlah baris", Float) = 1
+        _CropMin ("Crop min (U,V) di dalam cell", Vector) = (0,0,0,0)
+        _CropMax ("Crop max (U,V) di dalam cell", Vector) = (1,1,0,0)
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.4
         _FaceCamera ("Hadap Kamera (0 = diam, 1 = Y-lock)", Range(0,1)) = 0
+        _PivotBottom ("Pivot: 0 = pusat quad, 1 = dasar quad", Range(0,1)) = 0
+        _DebugQuad ("DEBUG: 1 = area quad, 2 = seluruh texture", Range(0,2)) = 0
         _HideStart ("Mulai Hilang (kemiringan kamera)", Range(0,1)) = 0.7
         _HideEnd ("Hilang Total", Range(0,1)) = 0.9
         _Wrap ("Wrap Light", Range(0,1)) = 0.5
@@ -37,8 +43,15 @@ Shader "Hutan/Tree_Trunk_Billboard"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BottomTint;
                 float4 _TopTint;
+                float4 _Atlas_ST;
+                float _Columns;
+                float _Rows;
+                float4 _CropMin;
+                float4 _CropMax;
                 float _Cutoff;
                 float _FaceCamera;
+                float _PivotBottom;
+                float _DebugQuad;
                 float _HideStart;
                 float _HideEnd;
                 float _Wrap;
@@ -46,6 +59,21 @@ Shader "Hutan/Tree_Trunk_Billboard"
             CBUFFER_END
 
             #define STAGE_COUNT 4.0
+
+            // Atlas grid: Kolom x Baris, stage 0 = cell kiri-atas, lanjut ke kanan lalu ke bawah.
+            // Tiling/Offset (_Atlas_ST) bekerja DI DALAM cell; area di luar cell dibuang (tidak bocor ke cell tetangga).
+            float2 TreeAtlasUV(float2 uv, float stage, float2 grid, float4 st, float2 cropMin, float2 cropMax, out float inside)
+            {
+                stage = min(stage, grid.x * grid.y - 1.0); // atlas 1 gambar: semua stage memakai cell 0
+                float2 c = uv * st.xy + st.zw;
+                inside = (all(c >= 0.0) && all(c <= 1.0)) ? 1.0 : 0.0;
+                c = saturate(c);
+                c = lerp(cropMin, cropMax, c); // potong sub-area gambar (UV 0..1, titik 0,0 di kiri-bawah)
+                float col = fmod(stage, grid.x);
+                float rowFromTop = floor(stage / grid.x);
+                float rowFromBottom = grid.y - 1.0 - rowFromTop;
+                return (c + float2(col, rowFromBottom)) / grid;
+            }
 
             struct Attributes { float4 pos : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -76,12 +104,15 @@ Shader "Hutan/Tree_Trunk_Billboard"
                 float3 camFwd = -UNITY_MATRIX_V[2].xyz;
                 o.fade = 1.0 - smoothstep(_HideStart, _HideEnd, abs(camFwd.y));
 
-                float h = v.pos.y + 0.5;
-                float3 wp = pivot + right * (v.pos.x * scale.x) + float3(0,1,0) * (h * scale.y);
+                // Posisi dari UV (0..1), bukan dari vertex mesh.
+                float qx = v.uv.x - 0.5;
+                float h = v.uv.y;
+                float yLocal = lerp(v.uv.y - 0.5, h, _PivotBottom);
+                float3 wp = pivot + right * (qx * scale.x) + float3(0,1,0) * (yLocal * scale.y);
                 wp += right * TreeWindOffset(pivot, 0) * h * h * 0.4;
                 if (o.fade <= 0.0) wp = pivot; // quad runtuh: tidak ada biaya fill
 
-                o.normalWS = normalize(right * v.pos.x * 1.2 + float3(toCam.x, 0, toCam.z));
+                o.normalWS = normalize(right * qx * 1.2 + float3(toCam.x, 0, toCam.z));
                 o.posWS = wp;
                 o.posCS = TransformWorldToHClip(wp);
                 o.uv = v.uv;
@@ -93,8 +124,12 @@ Shader "Hutan/Tree_Trunk_Billboard"
                 UNITY_SETUP_INSTANCE_ID(i);
 
                 float stage = floor(UNITY_ACCESS_INSTANCED_PROP(Props, _Stage) + 0.5);
-                float2 uv = float2((i.uv.x + stage) / STAGE_COUNT, i.uv.y);
+                float inside;
+                float2 uv = TreeAtlasUV(i.uv, stage, float2(_Columns, _Rows), _Atlas_ST, _CropMin.xy, _CropMax.xy, inside);
                 half4 tex = SAMPLE_TEXTURE2D(_Atlas, sampler_Atlas, uv);
+                if (_DebugQuad > 1.5) { half4 raw = SAMPLE_TEXTURE2D(_Atlas, sampler_Atlas, i.uv); return half4(lerp(float3(1,0,1), raw.rgb, raw.a), 1); } // DEBUG 2
+                tex.a *= inside;
+                if (_DebugQuad > 0.5) return half4(lerp(float3(1,0,1), tex.rgb, step(_Cutoff, tex.a)), 1); // DEBUG
                 clip(tex.a - _Cutoff);
                 clip(i.fade - InterleavedGradientNoise(i.posCS.xy, 0)); // fade dither
                 TreeLODFade(i.posCS);
