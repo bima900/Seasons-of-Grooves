@@ -17,6 +17,8 @@ namespace SeasonsOfGrooves
 
         // Map "Gameplay"
         public InputAction Point, Interact, SpeedToggle, SaveGame, LoadGame, LoadAuto;
+        /// Opsional: turun/naik satu tingkat kecepatan. null bila aset input lama belum punya aksi ini.
+        public InputAction SpeedDown, SpeedUp;
         // Map "Camera"
         public InputAction Move, Vertical, Fast, LookHold, Look, OrbitModifier, PanHold, Zoom, FocusSpirit;
         // Map "Debug"
@@ -30,6 +32,8 @@ namespace SeasonsOfGrooves
             Point = Get("Gameplay/Point");
             Interact = Get("Gameplay/Interact");
             SpeedToggle = Get("Gameplay/SpeedToggle");
+            SpeedDown = Asset.FindAction("Gameplay/SpeedDown", false);
+            SpeedUp = Asset.FindAction("Gameplay/SpeedUp", false);
             SaveGame = Get("Gameplay/SaveGame");
             LoadGame = Get("Gameplay/LoadGame");
             LoadAuto = Get("Gameplay/LoadAuto");

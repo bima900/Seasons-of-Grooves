@@ -40,9 +40,16 @@ MonoBehaviour:
   colorPlanted: {r: 0.3, g: 0.75, b: 0.3, a: 0.12}
   colorResidue: {r: 0.2, g: 0.18, b: 0.18, a: 0.55}
   colorBurning: {r: 1, g: 0.4, b: 0.05, a: 0.6}
-  secondsPerDay: 240
-  daysPerSeason: 3
+  secondsPerDay: 120
+  daysPerSeason: 6
+  speedSteps:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 8
   autoSlowOnThreat: 1
+  threatMaxSpeed: 1
   seasonBlendSeconds: 3
   lifeCycles: 3
   seasonsPerCycle: 4
@@ -101,6 +108,7 @@ MonoBehaviour:
   camPanSpeed: 18
   camFastMultiplier: 2.5
   camOrbitSpeed: 0.25
+  camMouseForwardLooksUp: 1
   camZoomSpeed: 1.67
   camMinRadius: 8
   camMaxRadius: 120

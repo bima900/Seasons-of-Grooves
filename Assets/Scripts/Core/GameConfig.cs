@@ -57,8 +57,12 @@ namespace SeasonsOfGrooves
         [Header("Waktu (GDD bagian 17)")]
         [Min(1f)] public float secondsPerDay = 240f;            // 4 menit pada 1x
         [Min(1)] public int daysPerSeason = 3;                  // musim = 12 menit pada 1x
-        [Tooltip("Kecepatan turun ke 1x otomatis saat ada api atau intruder aktif.")]
+        [Tooltip("Pilihan kecepatan game (kelipatan waktu nyata), urut naik. Tombol siklus memutar semuanya; [ dan ] turun/naik satu tingkat.")]
+        public float[] speedSteps = { 1f, 2f, 3f, 4f, 8f };
+        [Tooltip("Batasi kecepatan saat ada api atau intruder aktif (lihat threatMaxSpeed).")]
         public bool autoSlowOnThreat = true;
+        [Tooltip("Kecepatan maksimum saat ada api / intruder aktif bila autoSlowOnThreat menyala. 1 = turun ke 1x, 2 = turun ke 2x.")]
+        [Min(0.1f)] public float threatMaxSpeed = 1f;
         [Min(0f)] public float seasonBlendSeconds = 3f;
         [Tooltip("Umur pohon dalam SIKLUS musim, dihitung sejak ditanam (3 siklus x 4 musim = 12 musim).")]
         [Min(1)] public int lifeCycles = 3;

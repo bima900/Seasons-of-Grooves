@@ -32,7 +32,7 @@ namespace SeasonsOfGrooves
 
         [Header("Daun")]
         [Tooltip("Tutupan daun di AKHIR musim (1 = lebat, 0 = gundul). Awal musim = akhir musim sebelumnya. " +
-                 "Turun = daun hilang dari bawah ke atas (gugur); naik = daun terisi dari bawah ke atas (tumbuh). " +
+                 "Turun = daun memudar lewat alpha cutoff 0.5 -> 1 (gugur); naik = daun muncul lewat alpha cutoff 1 -> 0.5 (tumbuh). " +
                  "Disarankan 0 untuk gundul penuh (tidak ada lompatan visual antar arah).")]
         [Range(0f, 1f)] public float leafCoverEnd = 1f;
 

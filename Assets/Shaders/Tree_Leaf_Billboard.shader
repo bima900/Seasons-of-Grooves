@@ -10,7 +10,7 @@ Shader "Hutan/Tree_Leaf_Billboard"
         _Rows ("Atlas: jumlah baris", Float) = 1
         _CropMin ("Crop min (U,V) di dalam cell", Vector) = (0,0,0,0)
         _CropMax ("Crop max (U,V) di dalam cell", Vector) = (1,1,0,0)
-        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.35
+        _Cutoff ("Alpha Cutoff (daun lebat)", Range(0,1)) = 0.5
         _Tilt ("Condong ke arah kamera", Range(0,1)) = 0.35
         _PivotBottom ("Pivot: 0 = pusat quad, 1 = dasar quad", Range(0,1)) = 0
         _DebugQuad ("DEBUG: 1 = area quad, 2 = seluruh texture", Range(0,2)) = 0
@@ -20,9 +20,6 @@ Shader "Hutan/Tree_Leaf_Billboard"
         _GlowColor ("Glow Tepi", Color) = (1,0.95,0.8,1)
         _GlowStrength ("Glow Kekuatan", Range(0,1)) = 0.25
         _EdgeWidth ("Lebar Tepi Glow", Range(0.01,0.5)) = 0.2
-        // [LEAF FILL] rentang daun pada quad billboard (0 = kaki quad, 1 = puncak quad; = uv.y)
-        _LeafBottom ("Daun: Dasar (0-1 tinggi quad)", Range(0,1)) = 0
-        _LeafTop ("Daun: Puncak (0-1 tinggi quad)", Range(0,1)) = 1
     }
     SubShader
     {
@@ -40,7 +37,6 @@ Shader "Hutan/Tree_Leaf_Billboard"
             #pragma multi_compile_instancing
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "TreeCommon.hlsl"
-            #include "LeafFill.hlsl"   // [LEAF FILL]
 
             TEXTURE2D(_Atlas); SAMPLER(sampler_Atlas);
 
@@ -62,8 +58,6 @@ Shader "Hutan/Tree_Leaf_Billboard"
                 float _Translucency;
                 float _GlowStrength;
                 float _EdgeWidth;
-                float _LeafBottom;   // [LEAF FILL]
-                float _LeafTop;      // [LEAF FILL]
             CBUFFER_END
 
             #define STAGE_COUNT 4.0
@@ -84,6 +78,20 @@ Shader "Hutan/Tree_Leaf_Billboard"
             }
 
             float4 _LeafTint; // global dari FoliageGlobals (alpha 0 = belum diisi)
+            float4 _LeafCover; // global dari LeafCoverGlobals: x = tutupan 0..1, y = 1 jika sudah diisi, z = cutoff awal fade dither
+            // Mengembalikan (cutoff, fade).
+            // Cutoff "virtual" bergerak linear 0.5 (lebat) -> 1 (gundul). Sampai fadeStart (0.9) = dissolve alpha cutoff biasa.
+            // Dari fadeStart sampai 1 cutoff ditahan, dan seluruh daun memudar dengan dither (gaya cross-fade LOD).
+            float2 LeafCutoffFade(float fullCutoff)
+            {
+                float cover = lerp(1.0, _LeafCover.x, _LeafCover.y);
+                float fs = lerp(0.9, _LeafCover.z, step(0.001, _LeafCover.z));
+                fs = clamp(fs, fullCutoff + 0.01, 0.999);
+                float virt = lerp(1.0, fullCutoff, cover);
+                float cut = min(virt, fs);
+                float fade = 1.0 - saturate((virt - fs) / (1.0 - fs));
+                return float2(cut, fade);
+            }
 
             struct Attributes { float4 pos : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -128,7 +136,6 @@ Shader "Hutan/Tree_Leaf_Billboard"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
 
-                clip(SOG_LeafVisible(i.uv.y, _LeafBottom, _LeafTop));   // [LEAF FILL]
                 float stage = floor(UNITY_ACCESS_INSTANCED_PROP(Props, _Stage) + 0.5);
                 float inside;
                 float2 uv = TreeAtlasUV(i.uv, stage, float2(_Columns, _Rows), _Atlas_ST, _CropMin.xy, _CropMax.xy, inside);
@@ -136,7 +143,10 @@ Shader "Hutan/Tree_Leaf_Billboard"
                 if (_DebugQuad > 1.5) { half4 raw = SAMPLE_TEXTURE2D(_Atlas, sampler_Atlas, i.uv); return half4(lerp(float3(1,0,1), raw.rgb, raw.a), 1); } // DEBUG 2
                 tex.a *= inside;
                 if (_DebugQuad > 0.5) return half4(lerp(float3(1,0,1), tex.rgb, step(_Cutoff, tex.a)), 1); // DEBUG
-                clip(tex.a - _Cutoff);
+                float2 lc = LeafCutoffFade(_Cutoff);   // gugur: cutoff 0.5 -> 0.9 lalu dither-out; tumbuh: kebalikannya
+                float cut = lc.x;
+                clip(tex.a - cut);
+                if (lc.y < 1.0) clip(lc.y - InterleavedGradientNoise(i.posCS.xy, 0) - 0.0001);
                 TreeLODFade(i.posCS);
 
                 float burn = UNITY_ACCESS_INSTANCED_PROP(Props, _Burn);
@@ -150,7 +160,7 @@ Shader "Hutan/Tree_Leaf_Billboard"
                 float3 col = TreeSoftLight(albedo, i.normalWS, V, _Wrap, _RimPower, _Translucency);
 
                 // Glow lembut di tepi siluet (alpha rendah dekat cutoff)
-                float edge = 1.0 - smoothstep(_Cutoff, _Cutoff + _EdgeWidth, tex.a);
+                float edge = 1.0 - smoothstep(cut, cut + _EdgeWidth, tex.a);
                 col += _GlowColor.rgb * edge * _GlowStrength;
 
                 col = TreeHaze(col, i.posWS);

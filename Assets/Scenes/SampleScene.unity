@@ -163,14 +163,15 @@ MonoBehaviour:
   - {fileID: 6117860408930151087, guid: fca0453c9c2efd84dbcae7aa9fa42c5d, type: 3}
   planterPrefab: {fileID: 0}
   fireEffectPrefab: {fileID: 0}
-  overgrownPrefabs:
-  - {fileID: 8418713430670918940, guid: be130f8ddc6719e43ba0dcdc30caf04e, type: 3}
+  overgrownPrefabs: []
   residuePrefab: {fileID: 0}
   overlayMaterial: {fileID: 0}
-  bushPrefabs: []
+  bushPrefabs:
+  - {fileID: 7404936933412946408, guid: 63a43b64ff79a8a44a55a43f876d332f, type: 3}
   flowerPrefabs:
   - {fileID: 4217629464485836752, guid: d92dc6a5bb774894789fb2ec5d3426a7, type: 3}
   - {fileID: 4380328652179660068, guid: 875a474eebe0e654787b1a272d97c9fa, type: 3}
+  - {fileID: 8418713430670918940, guid: be130f8ddc6719e43ba0dcdc30caf04e, type: 3}
   terrain: {fileID: 1455953655}
   centerOnTerrain: 1
   gridCenter: {x: 0, y: 0}
@@ -394,6 +395,50 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   CustomBlends: {fileID: 0}
+--- !u!1 &376910474
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 376910476}
+  - component: {fileID: 376910475}
+  m_Layer: 0
+  m_Name: SeasonManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &376910475
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 376910474}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7395090fcb2b5e64fa911cb4dfb04d7c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SeasonsOfGrooves.SeasonManager
+--- !u!4 &376910476
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 376910474}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 138.34927, y: 44.97273, z: 203.95387}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
@@ -422,8 +467,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_Intensity: 2
+  m_Color: {r: 1, g: 0.9588879, b: 0.87777567, a: 1}
+  m_Intensity: 1.15
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -485,7 +530,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.40821788, y: -0.23456968, z: 0.10938163, w: 0.8754261}
+  m_LocalRotation: {x: 0.44601488, y: 0.22957529, z: -0.11950933, w: 0.85678667}
   m_LocalPosition: {x: 0, y: 3, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -682,6 +727,239 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &927611603
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 927611605}
+  - component: {fileID: 927611604}
+  m_Layer: 0
+  m_Name: DayNightController
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &927611604
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 927611603}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eec2565212ea9394aa732a57a85d78c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SeasonsOfGrooves.DayNightController
+  season: {fileID: 376910475}
+  sun: {fileID: 410087040}
+  cyclesPerSeason: 6
+  startPhase: 0.05
+  maxElevation: 55
+  minElevation: 6
+  baseYaw: 30
+  yawSweep: 70
+  lightColor:
+    serializedVersion: 2
+    key0: {r: 1, g: 0.75, b: 0.65, a: 1}
+    key1: {r: 1, g: 0.93, b: 0.82, a: 1}
+    key2: {r: 1, g: 0.97, b: 0.9, a: 0}
+    key3: {r: 1, g: 0.85, b: 0.65, a: 0}
+    key4: {r: 1, g: 0.55, b: 0.4, a: 0}
+    key5: {r: 0.55, g: 0.62, b: 1, a: 0}
+    key6: {r: 0.45, g: 0.55, b: 0.95, a: 0}
+    key7: {r: 1, g: 0.75, b: 0.65, a: 0}
+    ctime0: 0
+    ctime1: 7864
+    ctime2: 19661
+    ctime3: 28835
+    ctime4: 32768
+    ctime5: 38010
+    ctime6: 51117
+    ctime7: 65535
+    atime0: 0
+    atime1: 65535
+    atime2: 0
+    atime3: 0
+    atime4: 0
+    atime5: 0
+    atime6: 0
+    atime7: 0
+    m_Mode: 0
+    m_ColorSpace: -1
+    m_NumColorKeys: 8
+    m_NumAlphaKeys: 2
+  lightIntensity:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0.35
+      inSlope: 5.6250005
+      outSlope: 5.6250005
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.08
+      value: 0.8
+      inSlope: 3.8419118
+      outSlope: 3.8419118
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.25
+      value: 1.15
+      inSlope: -0.00000011920929
+      outSlope: -0.00000011920929
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.42
+      value: 0.8
+      inSlope: -5.5294113
+      outSlope: -5.5294113
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.5
+      value: 0.08
+      inSlope: -3.7499993
+      outSlope: -3.7499993
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.58
+      value: 0.2
+      inSlope: 1.1911767
+      outSlope: 1.1911767
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.75
+      value: 0.35
+      inSlope: 0.066176414
+      outSlope: 0.066176414
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.95
+      value: 0.2
+      inSlope: 1.1249995
+      outSlope: 1.1249995
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0.35
+      inSlope: 2.999999
+      outSlope: 2.999999
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  ambientMultiplier:
+    serializedVersion: 2
+    key0: {r: 0.85, g: 0.75, b: 0.85, a: 1}
+    key1: {r: 1, g: 1, b: 1, a: 1}
+    key2: {r: 1, g: 0.95, b: 0.9, a: 0}
+    key3: {r: 0.9, g: 0.65, b: 0.75, a: 0}
+    key4: {r: 0.45, g: 0.45, b: 0.7, a: 0}
+    key5: {r: 0.3, g: 0.36, b: 0.62, a: 0}
+    key6: {r: 0.85, g: 0.75, b: 0.85, a: 0}
+    key7: {r: 0, g: 0, b: 0, a: 0}
+    ctime0: 0
+    ctime1: 7864
+    ctime2: 27525
+    ctime3: 32768
+    ctime4: 38010
+    ctime5: 49151
+    ctime6: 65535
+    ctime7: 0
+    atime0: 0
+    atime1: 65535
+    atime2: 0
+    atime3: 0
+    atime4: 0
+    atime5: 0
+    atime6: 0
+    atime7: 0
+    m_Mode: 0
+    m_ColorSpace: -1
+    m_NumColorKeys: 7
+    m_NumAlphaKeys: 2
+  skyboxMaterial: {fileID: 0}
+  skyTintProperty: _Tint
+  skyTint:
+    serializedVersion: 2
+    key0: {r: 1, g: 0.8, b: 0.75, a: 1}
+    key1: {r: 1, g: 1, b: 1, a: 1}
+    key2: {r: 1, g: 0.95, b: 0.9, a: 0}
+    key3: {r: 1, g: 0.6, b: 0.5, a: 0}
+    key4: {r: 0.35, g: 0.38, b: 0.65, a: 0}
+    key5: {r: 0.15, g: 0.18, b: 0.38, a: 0}
+    key6: {r: 1, g: 0.8, b: 0.75, a: 0}
+    key7: {r: 0, g: 0, b: 0, a: 0}
+    ctime0: 0
+    ctime1: 9830
+    ctime2: 27525
+    ctime3: 32768
+    ctime4: 38010
+    ctime5: 49151
+    ctime6: 65535
+    ctime7: 0
+    atime0: 0
+    atime1: 65535
+    atime2: 0
+    atime3: 0
+    atime4: 0
+    atime5: 0
+    atime6: 0
+    atime7: 0
+    m_Mode: 0
+    m_ColorSpace: -1
+    m_NumColorKeys: 7
+    m_NumAlphaKeys: 2
+  useManualPhase: 0
+  manualPhase: 0.25
+--- !u!4 &927611605
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 927611603}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 138.34927, y: 44.97273, z: 203.95387}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1455953653
 GameObject:
   m_ObjectHideFlags: 0
@@ -873,7 +1151,7 @@ MonoBehaviour:
     m_Bits: 0
   MinimumDistanceFromTarget: 0.3
   AvoidObstacles:
-    Enabled: 1
+    Enabled: 0
     DistanceLimit: 0
     MinimumOcclusionTime: 0
     CameraRadius: 0.4
@@ -952,3 +1230,5 @@ SceneRoots:
   - {fileID: 169459116}
   - {fileID: 1890593025}
   - {fileID: 728277817}
+  - {fileID: 927611605}
+  - {fileID: 376910476}

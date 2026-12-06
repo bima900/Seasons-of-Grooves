@@ -33,6 +33,24 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "SpeedDown",
+                    "type": "Button",
+                    "id": "11b31ae8-aab3-4c31-8787-0ed923546ea9",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "SpeedUp",
+                    "type": "Button",
+                    "id": "9fd72ac7-d5ed-47df-b897-9b73c2271c21",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "SaveGame",
                     "type": "Button",
                     "id": "2a965bc6-669c-493e-af49-f07a6e74bdf1",
@@ -91,6 +109,28 @@
                     "processors": "",
                     "groups": "",
                     "action": "SpeedToggle",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "2be83d31-e4b1-472b-b730-43025cdf4ec0",
+                    "path": "<Keyboard>/leftBracket",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "SpeedDown",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "78618a11-4df3-435f-af69-241435abb0ae",
+                    "path": "<Keyboard>/rightBracket",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "SpeedUp",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

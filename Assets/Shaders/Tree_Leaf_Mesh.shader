@@ -9,7 +9,7 @@ Shader "Hutan/Tree_Leaf_Mesh"
     Properties
     {
         _LeafTex ("Leaf Card (RGBA, alpha = bentuk daun)", 2D) = "white" {}
-        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.4
+        _Cutoff ("Alpha Cutoff (daun lebat)", Range(0,1)) = 0.5
         _BottomColor ("Warna Bawah/Dalam", Color) = (0.35,0.6,0.45,1)
         _TopColor ("Warna Atas/Luar", Color) = (0.75,0.95,0.6,1)
         _Wrap ("Wrap Light", Range(0,1)) = 0.6
@@ -17,9 +17,6 @@ Shader "Hutan/Tree_Leaf_Mesh"
         _Translucency ("Translucency", Range(0,1)) = 0.35
         _SphereNormal ("Normal Bola (0 = normal kartu, 1 = bola kanopi)", Range(0,1)) = 0.7
         _CanopyCenter ("Pusat Kanopi (object space)", Vector) = (0,1.5,0,0)
-        // [LEAF FILL] rentang tinggi daun di OBJECT space mesh (daun hilang dari bawah saat musim gugur)
-        _LeafBottom ("Daun: Dasar (object Y)", Float) = 0
-        _LeafTop ("Daun: Puncak (object Y)", Float) = 3
     }
     SubShader
     {
@@ -37,7 +34,6 @@ Shader "Hutan/Tree_Leaf_Mesh"
             #pragma multi_compile_instancing
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "TreeCommon.hlsl"
-            #include "LeafFill.hlsl"   // [LEAF FILL]
 
             TEXTURE2D(_LeafTex); SAMPLER(sampler_LeafTex);
 
@@ -51,11 +47,23 @@ Shader "Hutan/Tree_Leaf_Mesh"
                 float _Translucency;
                 float _SphereNormal;
                 float4 _CanopyCenter;
-                float _LeafBottom;   // [LEAF FILL]
-                float _LeafTop;      // [LEAF FILL]
             CBUFFER_END
 
             float4 _LeafTint; // global dari FoliageGlobals (alpha 0 = belum diisi)
+            float4 _LeafCover; // global dari LeafCoverGlobals: x = tutupan 0..1, y = 1 jika sudah diisi, z = cutoff awal fade dither
+            // Mengembalikan (cutoff, fade).
+            // Cutoff "virtual" bergerak linear 0.5 (lebat) -> 1 (gundul). Sampai fadeStart (0.9) = dissolve alpha cutoff biasa.
+            // Dari fadeStart sampai 1 cutoff ditahan, dan seluruh daun memudar dengan dither (gaya cross-fade LOD).
+            float2 LeafCutoffFade(float fullCutoff)
+            {
+                float cover = lerp(1.0, _LeafCover.x, _LeafCover.y);
+                float fs = lerp(0.9, _LeafCover.z, step(0.001, _LeafCover.z));
+                fs = clamp(fs, fullCutoff + 0.01, 0.999);
+                float virt = lerp(1.0, fullCutoff, cover);
+                float cut = min(virt, fs);
+                float fade = 1.0 - saturate((virt - fs) / (1.0 - fs));
+                return float2(cut, fade);
+            }
 
             struct Attributes
             {
@@ -66,7 +74,6 @@ Shader "Hutan/Tree_Leaf_Mesh"
             {
                 float4 posCS : SV_POSITION; float3 posWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1; float grad : TEXCOORD2;
-                float posOSy : TEXCOORD3;   // [LEAF FILL]
                 float2 uv : TEXCOORD4;
                 float3 sphereWS : TEXCOORD5;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -90,7 +97,6 @@ Shader "Hutan/Tree_Leaf_Mesh"
                 // Normal bola: arah dari pusat kanopi ke vertex -> shading lembut seperti gumpalan awan
                 o.sphereWS = TransformObjectToWorldNormal(normalize(v.pos.xyz - _CanopyCenter.xyz));
                 o.grad = v.color.r;
-                o.posOSy = v.pos.y;   // [LEAF FILL] tinggi object-space (tidak ikut goyangan angin)
                 o.uv = TRANSFORM_TEX(v.uv, _LeafTex);
                 return o;
             }
@@ -98,10 +104,11 @@ Shader "Hutan/Tree_Leaf_Mesh"
             half4 frag(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
-                clip(SOG_LeafVisible(i.posOSy, _LeafBottom, _LeafTop));   // [LEAF FILL]
 
                 half4 tex = SAMPLE_TEXTURE2D(_LeafTex, sampler_LeafTex, i.uv);
-                clip(tex.a - _Cutoff);
+                float2 lc = LeafCutoffFade(_Cutoff);   // gugur: cutoff 0.5 -> 0.9 lalu dither-out; tumbuh: kebalikannya
+                clip(tex.a - lc.x);
+                if (lc.y < 1.0) clip(lc.y - InterleavedGradientNoise(i.posCS.xy, 0) - 0.0001);
                 TreeLODFade(i.posCS);
 
                 float burn = UNITY_ACCESS_INSTANCED_PROP(Props, _Burn);
@@ -121,7 +128,7 @@ Shader "Hutan/Tree_Leaf_Mesh"
             ENDHLSL
         }
 
-        // [LEAF FILL] ShadowCaster sendiri supaya bayangan daun ikut hilang bersama daunnya,
+        // ShadowCaster sendiri supaya bayangan ikut alpha leaf card dan hilang bersama daunnya,
         // dan bentuk bayangan mengikuti alpha leaf card.
         Pass
         {
@@ -139,7 +146,6 @@ Shader "Hutan/Tree_Leaf_Mesh"
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include "TreeCommon.hlsl"
-            #include "LeafFill.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_LeafTex); SAMPLER(sampler_LeafTex);
@@ -155,9 +161,22 @@ Shader "Hutan/Tree_Leaf_Mesh"
                 float _Translucency;
                 float _SphereNormal;
                 float4 _CanopyCenter;
-                float _LeafBottom;
-                float _LeafTop;
             CBUFFER_END
+
+            float4 _LeafCover; // global dari LeafCoverGlobals: x = tutupan 0..1, y = 1 jika sudah diisi, z = cutoff awal fade dither
+            // Mengembalikan (cutoff, fade).
+            // Cutoff "virtual" bergerak linear 0.5 (lebat) -> 1 (gundul). Sampai fadeStart (0.9) = dissolve alpha cutoff biasa.
+            // Dari fadeStart sampai 1 cutoff ditahan, dan seluruh daun memudar dengan dither (gaya cross-fade LOD).
+            float2 LeafCutoffFade(float fullCutoff)
+            {
+                float cover = lerp(1.0, _LeafCover.x, _LeafCover.y);
+                float fs = lerp(0.9, _LeafCover.z, step(0.001, _LeafCover.z));
+                fs = clamp(fs, fullCutoff + 0.01, 0.999);
+                float virt = lerp(1.0, fullCutoff, cover);
+                float cut = min(virt, fs);
+                float fade = 1.0 - saturate((virt - fs) / (1.0 - fs));
+                return float2(cut, fade);
+            }
 
             float3 _LightDirection;
             float3 _LightPosition;
@@ -169,7 +188,7 @@ Shader "Hutan/Tree_Leaf_Mesh"
             };
             struct ShadowVaryings
             {
-                float4 posCS : SV_POSITION; float posOSy : TEXCOORD0; float2 uv : TEXCOORD1;
+                float4 posCS : SV_POSITION; float2 uv : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -198,7 +217,6 @@ Shader "Hutan/Tree_Leaf_Mesh"
                 posCS.z = max(posCS.z, UNITY_NEAR_CLIP_VALUE);
             #endif
                 o.posCS = posCS;
-                o.posOSy = v.pos.y;
                 o.uv = TRANSFORM_TEX(v.uv, _LeafTex);
                 return o;
             }
@@ -206,8 +224,9 @@ Shader "Hutan/Tree_Leaf_Mesh"
             half4 fragShadow(ShadowVaryings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
-                clip(SOG_LeafVisible(i.posOSy, _LeafBottom, _LeafTop));
-                clip(SAMPLE_TEXTURE2D(_LeafTex, sampler_LeafTex, i.uv).a - _Cutoff);
+                float2 lc = LeafCutoffFade(_Cutoff);
+                clip(SAMPLE_TEXTURE2D(_LeafTex, sampler_LeafTex, i.uv).a - lc.x);
+                if (lc.y < 1.0) clip(lc.y - InterleavedGradientNoise(i.posCS.xy, 0) - 0.0001);
                 TreeLODFade(i.posCS);
                 return 0;
             }

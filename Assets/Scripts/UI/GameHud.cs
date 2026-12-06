@@ -32,7 +32,9 @@ namespace SeasonsOfGrooves
             if (controls.DebugNextSeason.WasPressedThisFrame()) seasons.Advance();
             if (controls.DebugSpawn.WasPressedThisFrame()) spawner.ForceSpawn();
             if (controls.DebugIgnite.WasPressedThisFrame()) IgniteRandomTree();
-            if (controls.SpeedToggle.WasPressedThisFrame()) clock.ToggleSpeed();
+            if (controls.SpeedToggle.WasPressedThisFrame()) clock.CycleSpeed();
+            if (controls.SpeedDown != null && controls.SpeedDown.WasPressedThisFrame()) clock.StepSpeed(-1);
+            if (controls.SpeedUp != null && controls.SpeedUp.WasPressedThisFrame()) clock.StepSpeed(+1);
             if (controls.DebugWeather.WasPressedThisFrame()) weather.ForceEpisode();
             if (controls.SaveGame.WasPressedThisFrame()) save.Save(save.ManualSlot);
             if (controls.LoadGame.WasPressedThisFrame()) save.Load(save.ManualSlot);
@@ -56,7 +58,7 @@ namespace SeasonsOfGrooves
             GUI.color = old;
         }
 
-        static string Keys(UnityEngine.InputSystem.InputAction a) => a.GetBindingDisplayString();
+        static string Keys(UnityEngine.InputSystem.InputAction a) => a != null ? a.GetBindingDisplayString() : "-";
 
         void OnGUI()
         {
@@ -64,7 +66,10 @@ namespace SeasonsOfGrooves
 
             GUILayout.BeginArea(new Rect(12, 12, 380, 470), GUI.skin.box);
             GUILayout.Label($"Hari {clock.Day + 1} | {seasons.Current.displayName} ({Mathf.RoundToInt(seasons.Progress01 * 100)}%)");
-            GUILayout.Label($"Kecepatan: {clock.Speed:0}x" + (clock.SlowedByThreat ? " (turun otomatis)" : "") + $"  [{Keys(controls.SpeedToggle)}]");
+            string speedKeys = Keys(controls.SpeedToggle)
+                + (controls.SpeedDown != null && controls.SpeedUp != null ? $" | {Keys(controls.SpeedDown)} / {Keys(controls.SpeedUp)}" : "");
+            GUILayout.Label($"Kecepatan: {clock.Speed:0}x"
+                + (clock.SlowedByThreat ? $" (diturunkan dari {clock.RequestedSpeed:0}x)" : "") + $"  [{speedKeys}]");
             GUILayout.Label($"Roh: {planter.Mode}");
             string w = weather.DisplayKind == WeatherKind.Rain ? $"Hujan (tumbuh x{weather.GrowthMultiplier:0.0}, api x{weather.FireSpreadMultiplier:0.0}, siram x{weather.ExtinguishMultiplier:0.0})"
                      : weather.DisplayKind == WeatherKind.Snow ? "Salju (tanpa efek)" : "Cerah";

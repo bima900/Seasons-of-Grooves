@@ -29,7 +29,7 @@ namespace SeasonsOfGrooves
         /// 0..1: seberapa banyak musim ini MENGGUGURKAN daun (0 = tidak sama sekali).
         public float LeafShed01 => seasons == null ? 0f : Mathf.Max(0f, Previous.leafCoverEnd - Current.leafCoverEnd);
 
-        /// true = musim ini mengurangi daun (hilang dari bawah); false = daun terisi/tumbuh dari bawah.
+        /// true = musim ini mengurangi daun (alpha cutoff naik); false = daun tumbuh (alpha cutoff turun).
         public bool LeafShedding => seasons != null && Current.leafCoverEnd < Previous.leafCoverEnd;
 
         public System.Collections.Generic.IReadOnlyList<SeasonProfile> Profiles => seasons;
