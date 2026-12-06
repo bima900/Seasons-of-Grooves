@@ -1,37 +1,50 @@
 using Unity.Cinemachine;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace SeasonsOfGrooves
 {
-    /// Kamera bebas berbasis Cinemachine 3 (Unity 6, paket com.unity.cinemachine 3.x).
-    /// Struktur: Main Camera + CinemachineBrain  <-  CinemachineCamera (OrbitalFollow + RotationComposer)  ->  "Camera Focus".
-    /// Skrip ini hanya menggerakkan titik fokus (geser) dan sumbu orbit/radius (putar, zoom); Cinemachine
-    /// mengurus posisi, bidikan, dan redaman. Semua input waktu nyata (tidak terpengaruh kecepatan game).
-    ///   WASD / panah : geser          Shift      : lebih cepat
-    ///   Klik tengah + seret : geser   Klik kanan + seret : putar & miringkan
-    ///   Q / E : putar                 Scroll     : zoom        Spasi : fokus ke roh
+    /// Kamera bebas gaya viewport 3D di atas Cinemachine 3: Main Camera + CinemachineBrain <- CinemachineCamera.
+    /// Pose kamera (posisi + yaw + pitch) dihitung sendiri dengan peredam halus, lalu ditulis ke transform
+    /// CinemachineCamera. Cinemachine tetap mengurus Brain, blending, dan ekstensi (mis. CinemachineDeoccluder).
+    /// Target Follow/LookAt = "Camera Focus" (titik tanah di tengah layar). Semua input lewat GameInput (bisa di-remap).
+    ///
+    /// Bawaan:  WASD / panah = gerak SESUAI ARAH PANDANG (W maju ke arah kamera menghadap, termasuk naik/turun)
+    ///          Q / E = turun / naik     Shift = cepat      Klik kanan (tahan) + gerak mouse = melihat sekitar
+    ///          Alt + klik kanan + seret = orbit di sekitar titik di bawah kursor
+    ///          Klik tengah + seret = "pegang" tanah dan geser     Scroll = zoom ke titik di bawah kursor
+    ///          Spasi = pindah ke roh
     public class FreeCamController : MonoBehaviour
     {
         GameConfig cfg;
         HexGrid grid;
         TerrainHexBinder terrain;
         Transform spirit;
+        GameInput input;
         Camera cam;
         Transform focus;
         CinemachineCamera vcam;
-        CinemachineOrbitalFollow orbital;
 
-        float targetRadius, radius, targetYaw, yaw, targetPitch, pitch;
-        Vector3 focusPos;
-        float maxFocusDist;
+        // Pose TARGET (diubah input) dan pose HALUS (dikirim ke Cinemachine).
+        Vector3 tPos, pos, posVel;
+        float tYaw, yaw, yawVel, tPitch, pitch, pitchVel;
+
+        Vector3 centerGround;          // titik tanah di tengah layar (dari pose target)
+        float centerDist = 30f;
+        bool hasCenterGround;
+        bool looking, orbiting, grabbing;
+        Vector3 orbitPivot, grabPoint;
 
         public CinemachineCamera VirtualCamera => vcam;
+        /// Titik tanah di tengah layar (diangkat sedikit). Dipakai cuaca dan target Cinemachine.
+        public Transform Focus => focus;
+
+        float MinPitch => cfg.camPitchLimits.x;
+        float MaxPitch => cfg.camPitchLimits.y;
 
         public void Init(GameConfig config, HexGrid hexGrid, TerrainHexBinder terrainBinder,
-                         Transform followSpirit, CinemachineCamera existing)
+                         Transform followSpirit, GameInput gameInput, CinemachineCamera existing)
         {
-            cfg = config; grid = hexGrid; terrain = terrainBinder; spirit = followSpirit;
+            cfg = config; grid = hexGrid; terrain = terrainBinder; spirit = followSpirit; input = gameInput;
 
             cam = Camera.main;
             if (!cam)
@@ -44,11 +57,14 @@ namespace SeasonsOfGrooves
 
             focus = new GameObject("Camera Focus").transform;
             focus.SetParent(transform, false);
-            focusPos = grid.AnchorPosition;
-            focus.position = focusPos;
-            maxFocusDist = grid.WorldRadius + cfg.camFocusMargin;
 
-            if (existing) vcam = existing;
+            if (existing)
+            {
+                vcam = existing;
+                // Pose dikendalikan skrip ini; komponen prosedural bawaan (Orbital Follow, dll.) akan menimpanya.
+                foreach (var c in vcam.GetComponents<CinemachineComponentBase>())
+                    if (c.enabled) { c.enabled = false; Debug.Log($"[SeasonsOfGrooves] {c.GetType().Name} pada kamera dimatikan (pose dikendalikan FreeCamController)."); }
+            }
             else
             {
                 var go = new GameObject("Free Cam (Cinemachine)");
@@ -58,93 +74,241 @@ namespace SeasonsOfGrooves
             vcam.Follow = focus;
             vcam.LookAt = focus;
 
-            orbital = vcam.GetComponent<CinemachineOrbitalFollow>();
-            if (!orbital) orbital = vcam.gameObject.AddComponent<CinemachineOrbitalFollow>();
-            if (!vcam.GetComponent<CinemachineRotationComposer>()) vcam.gameObject.AddComponent<CinemachineRotationComposer>();
+            if (cfg.camFieldOfView > 1f)
+            {
+                var lens = vcam.Lens;
+                lens.FieldOfView = cfg.camFieldOfView;
+                vcam.Lens = lens;
+            }
 
-            targetRadius = radius = Mathf.Clamp(grid.WorldRadius * 1.2f, cfg.camMinRadius, cfg.camMaxRadius);
-            targetYaw = yaw = 0f;
-            targetPitch = pitch = Mathf.Clamp(cfg.camStartPitch, cfg.camMinPitch, cfg.camMaxPitch);
-
-            orbital.OrbitStyle = CinemachineOrbitalFollow.OrbitStyles.Sphere;
-            orbital.HorizontalAxis.Range = new Vector2(-180f, 180f);
-            orbital.HorizontalAxis.Wrap = true;
-            orbital.VerticalAxis.Range = new Vector2(cfg.camMinPitch, cfg.camMaxPitch);
-            orbital.VerticalAxis.Wrap = false;
-            Apply(1f);
-
-            // Mulai langsung di posisi awal (tanpa menyapu dari titik 0,0,0 karena redaman).
-            Vector3 offset = Quaternion.Euler(pitch, yaw, 0f) * Vector3.back * radius;
-            vcam.ForceCameraPosition(focusPos + offset, Quaternion.LookRotation(-offset));
+            // Pose awal: menghadap petak tengah dari belakang-atas.
+            float dist = Mathf.Clamp(grid.WorldRadius * 1.2f, cfg.camMinRadius, cfg.camMaxRadius);
+            tPitch = pitch = Mathf.Clamp(cfg.camStartPitch, MinPitch, MaxPitch);
+            tYaw = yaw = 0f;
+            tPos = grid.AnchorPosition - Quaternion.Euler(tPitch, tYaw, 0f) * Vector3.forward * dist;
+            ConstrainTarget();
+            pos = tPos;
+            ApplyPose();
         }
 
+        void OnDisable() => SetLooking(false);
+
+        // ------------------------------------------------------------ save / load
+        public CameraSave Capture() => new CameraSave { position = tPos, yaw = tYaw, pitch = tPitch };
+
+        public void Restore(CameraSave d)
+        {
+            if (!vcam || d.position.sqrMagnitude < 1e-6f) return;
+            tPos = d.position; tYaw = yaw = d.yaw;
+            tPitch = pitch = Mathf.Clamp(d.pitch, MinPitch, MaxPitch);
+            posVel = Vector3.zero; yawVel = pitchVel = 0f;
+            orbiting = grabbing = false;
+            ConstrainTarget();
+            pos = tPos;
+            ApplyPose();
+        }
+
+        // ------------------------------------------------------------ input
         void Update()
         {
-            if (!orbital || !cam) return;
+            if (!vcam || !cam || input == null) return;
             float dt = Time.unscaledDeltaTime;
-            var kb = Keyboard.current;
-            var mouse = Mouse.current;
+            Quaternion rot = Quaternion.Euler(tPitch, tYaw, 0f);
+            Vector2 mp = input.Point.ReadValue<Vector2>();
 
-            // Arah gerak datar relatif ke arah pandang kamera saat ini.
-            Vector3 fwd = cam.transform.forward; fwd.y = 0f;
-            fwd = fwd.sqrMagnitude < 1e-4f ? Vector3.forward : fwd.normalized;
-            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            // Zoom: dolly ke titik di bawah kursor.
+            float scroll = input.Zoom.ReadValue<float>();
+            if (Mathf.Abs(scroll) > 0.01f && Cursor.lockState != CursorLockMode.Locked) Zoom(scroll, mp, rot);
 
-            if (mouse != null)
+            // Melihat sekitar (tahan tombol Look); dengan Alt = orbit di sekitar titik di bawah kursor.
+            bool lookHeld = input.LookHold.IsPressed();
+            if (input.LookHold.WasPressedThisFrame())
             {
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                    targetRadius = Mathf.Clamp(targetRadius * (1f - Mathf.Clamp(scroll * 0.01f, -2f, 2f) * cfg.camZoomSpeed),
-                                               cfg.camMinRadius, cfg.camMaxRadius);
+                orbiting = input.OrbitModifier.IsPressed();
+                if (orbiting) BeginOrbit(mp, rot);
+            }
+            SetLooking(lookHeld);
+            if (lookHeld)
+            {
+                Vector2 d = input.Look.ReadValue<Vector2>() * cfg.camOrbitSpeed;
+                // Pitch positif = menunduk. Mouse ke depan (d.y > 0) mengarahkan kamera ke atas => pitch berkurang.
+                float dPitch = cfg.camMouseForwardLooksUp ? -d.y : d.y;
+                if (orbiting) RotateAbout(orbitPivot, d.x, dPitch);
+                else FreeLook(d.x, dPitch);
+            }
+            else orbiting = false;
 
-                Vector2 d = mouse.delta.ReadValue();
-                if (mouse.rightButton.isPressed)
+            // Pegang tanah dan geser.
+            if (input.PanHold.WasPressedThisFrame()) BeginGrab(mp, rot);
+            if (!input.PanHold.IsPressed()) grabbing = false;
+            if (grabbing) Grab(mp);
+
+            // Terbang sesuai arah pandang (gaya viewport 3D).
+            Vector2 mv = input.Move.ReadValue<Vector2>();
+            float up = input.Vertical.ReadValue<float>();
+            if (mv.sqrMagnitude > 0f || Mathf.Abs(up) > 0f)
+            {
+                float height = tPos.y - terrain.SampleHeight(tPos.x, tPos.z);
+                float speed = cfg.camPanSpeed * (input.Fast.IsPressed() ? cfg.camFastMultiplier : 1f)
+                              * Mathf.Clamp(height / 15f, 0.25f, 8f);
+                Vector3 move = rot * Vector3.forward * mv.y + rot * Vector3.right * mv.x + Vector3.up * up;
+                tPos += move * (speed * dt);
+            }
+
+            if (input.FocusSpirit.WasPressedThisFrame() && spirit)
+            {
+                if (hasCenterGround)
                 {
-                    targetYaw += d.x * cfg.camOrbitSpeed;
-                    targetPitch = Mathf.Clamp(targetPitch - d.y * cfg.camOrbitSpeed, cfg.camMinPitch, cfg.camMaxPitch);
+                    Vector3 s = spirit.position - centerGround; s.y = 0f;
+                    tPos += s;
                 }
-                if (mouse.middleButton.isPressed)
-                    focusPos += (-right * d.x - fwd * d.y) * (radius * 0.0013f);
+                else tPos = spirit.position - rot * Vector3.forward * 20f;
             }
 
-            if (kb != null)
+            ConstrainTarget();
+            SmoothAndApply(dt);
+        }
+
+        void SetLooking(bool on)
+        {
+            if (looking == on) return;
+            looking = on;
+            if (!cfg.camLockCursorWhileLooking) return;
+            Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !on;
+        }
+
+        // ------------------------------------------------------------ operasi pose
+        /// Melihat sekitar di tempat (kamera berputar, posisi tetap). Mouse naik = menengadah.
+        void FreeLook(float dYaw, float dPitch)
+        {
+            tYaw += dYaw;
+            tPitch = Mathf.Clamp(tPitch + dPitch, MinPitch, MaxPitch);
+        }
+
+        /// Putar seluruh pose secara kaku di sekitar `pivot`: titik itu tetap di posisi layar yang sama.
+        void RotateAbout(Vector3 pivot, float dYaw, float dPitch)
+        {
+            if (Mathf.Abs(dYaw) > 1e-5f)
             {
-                float mx = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1f : 0f);
-                float mz = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1f : 0f);
-                float speed = cfg.camPanSpeed * (kb.leftShiftKey.isPressed ? cfg.camFastMultiplier : 1f) * (radius / 30f);
-                focusPos += (fwd * mz + right * mx) * (speed * dt);
-
-                float rot = (kb.eKey.isPressed ? 1f : 0f) - (kb.qKey.isPressed ? 1f : 0f);
-                targetYaw += rot * cfg.camKeyRotateSpeed * dt;
-
-                if (kb.spaceKey.wasPressedThisFrame && spirit) focusPos = spirit.position;
+                tPos = pivot + Quaternion.AngleAxis(dYaw, Vector3.up) * (tPos - pivot);
+                tYaw += dYaw;
             }
-
-            ClampFocus();
-            Apply(dt);
+            if (Mathf.Abs(dPitch) > 1e-5f)
+            {
+                float np = Mathf.Clamp(tPitch + dPitch, MinPitch, MaxPitch);
+                float applied = np - tPitch;
+                if (Mathf.Abs(applied) > 1e-5f)
+                {
+                    Vector3 right = Quaternion.Euler(0f, tYaw, 0f) * Vector3.right;
+                    tPos = pivot + Quaternion.AngleAxis(applied, right) * (tPos - pivot);
+                    tPitch = np;
+                }
+            }
         }
 
-        void ClampFocus()
+        void BeginOrbit(Vector2 mp, Quaternion rot)
         {
-            Vector2 c = grid.Origin;
-            Vector2 xz = new Vector2(focusPos.x, focusPos.z);
-            Vector2 off = xz - c;
-            if (off.magnitude > maxFocusDist) xz = c + off.normalized * maxFocusDist;
+            Vector3 p;
+            bool ok = cfg.camOrbitAroundCursor
+                ? GroundHit(PoseRay(tPos, rot, mp), out p)
+                : GroundHit(new Ray(tPos, rot * Vector3.forward), out p);
+            orbitPivot = ok ? p : centerGround;
+            orbiting = true;
+        }
+
+        void Zoom(float scroll, Vector2 mp, Quaternion rot)
+        {
+            // < 1 = mendekat. Kamera bergerak sepanjang sinar kursor, jadi titik di bawah kursor tidak bergeser.
+            float factor = Mathf.Clamp(1f - Mathf.Clamp(scroll * 0.01f, -2f, 2f) * cfg.camZoomSpeed, 0.5f, 1.5f);
+            Ray ray = cfg.camZoomToCursor ? PoseRay(tPos, rot, mp) : new Ray(tPos, rot * Vector3.forward);
+            if (!GroundHit(ray, out Vector3 g)) return;
+
+            float dist = Vector3.Distance(tPos, g);
+            Vector3 newPos = tPos + ray.direction * (dist * (1f - factor));
+
+            // Batas jarak diukur ke titik tanah di tengah layar.
+            if (GroundHit(new Ray(newPos, rot * Vector3.forward), out Vector3 c))
+            {
+                float dc = Vector3.Distance(newPos, c);
+                if (factor < 1f && dc < cfg.camMinRadius) return;
+                if (factor > 1f && dc > cfg.camMaxRadius) return;
+            }
+            tPos = newPos;
+        }
+
+        void BeginGrab(Vector2 mp, Quaternion rot) =>
+            grabbing = GroundHit(PoseRay(tPos, rot, mp), out grabPoint);
+
+        void Grab(Vector2 mp)
+        {
+            Quaternion rot = Quaternion.Euler(tPitch, tYaw, 0f);
+            Ray ray = PoseRay(tPos, rot, mp);
+            var plane = new Plane(Vector3.up, grabPoint);
+            if (!plane.Raycast(ray, out float d)) return;
+            Vector3 delta = grabPoint - ray.GetPoint(d);
+            delta.y = 0f;
+            tPos += delta;
+        }
+
+        // ------------------------------------------------------------ batas & haluskan
+        void ConstrainTarget()
+        {
+            // Batas posisi kamera: sekitar grid dan di dalam Terrain.
+            Vector2 o = grid.Origin, xz = new Vector2(tPos.x, tPos.z), off = xz - o;
+            float maxR = grid.WorldRadius + cfg.camMaxDistanceFromGrid;
+            if (off.magnitude > maxR) xz = o + off.normalized * maxR;
             xz = terrain.ClampToBounds(xz, 2f);
-            focusPos = new Vector3(xz.x, terrain.SampleHeight(xz.x, xz.y), xz.y);
+            tPos.x = xz.x; tPos.z = xz.y;
+
+            // Batas tinggi (CinemachineDeoccluder tetap berlaku di atasnya).
+            float ground = terrain.SampleHeight(tPos.x, tPos.z);
+            float minY = cfg.camMinHeightAboveTerrain > 0f ? ground + cfg.camMinHeightAboveTerrain : float.NegativeInfinity;
+            float maxY = Mathf.Max(ground + cfg.camMaxHeightAboveTerrain, ground + cfg.camMinHeightAboveTerrain + 1f);
+            tPos.y = Mathf.Clamp(tPos.y, minY, maxY);
+
+            // Titik tanah di tengah layar.
+            Quaternion rot = Quaternion.Euler(tPitch, tYaw, 0f);
+            hasCenterGround = GroundHit(new Ray(tPos, rot * Vector3.forward), out centerGround);
+            if (hasCenterGround) centerDist = Vector3.Distance(tPos, centerGround);
+            else { centerGround = tPos + rot * Vector3.forward * 20f; centerDist = 20f; }
         }
 
-        void Apply(float dt)
+        void SmoothAndApply(float dt)
         {
-            float k = dt <= 0f ? 1f : 1f - Mathf.Exp(-10f * dt);
-            radius = Mathf.Lerp(radius, targetRadius, k);
-            yaw = Mathf.LerpAngle(yaw, targetYaw, k);
-            pitch = Mathf.Lerp(pitch, targetPitch, k);
+            float st = Mathf.Max(0.01f, cfg.camSmoothTime);
+            pos = Vector3.SmoothDamp(pos, tPos, ref posVel, st, Mathf.Infinity, dt);
+            yaw = Mathf.SmoothDampAngle(yaw, tYaw, ref yawVel, st, Mathf.Infinity, dt);
+            pitch = Mathf.SmoothDamp(pitch, tPitch, ref pitchVel, st, Mathf.Infinity, dt);
+            ApplyPose();
+        }
 
-            orbital.Radius = radius;
-            orbital.HorizontalAxis.Value = Mathf.Repeat(yaw + 180f, 360f) - 180f;
-            orbital.VerticalAxis.Value = pitch;
-            focus.position = focusPos;
+        void ApplyPose()
+        {
+            if (cfg.camMinHeightAboveTerrain > 0f)
+            {
+                float minY = terrain.SampleHeight(pos.x, pos.z) + cfg.camMinHeightAboveTerrain;
+                if (pos.y < minY) pos.y = minY;
+            }
+            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+            vcam.transform.SetPositionAndRotation(pos, rot);
+
+            // Fokus = titik tanah di tengah layar (pose halus), diangkat sedikit supaya tidak tepat di permukaan.
+            Vector3 f = GroundHit(new Ray(pos, rot * Vector3.forward), out Vector3 g) ? g : pos + rot * Vector3.forward * 20f;
+            focus.position = f + Vector3.up * cfg.camFocusHeightOffset;
+        }
+
+        // ------------------------------------------------------------ util
+        bool GroundHit(Ray ray, out Vector3 hit) => terrain.Raycast(ray, out hit);
+
+        /// Sinar dari pose (origin, rot) lewat titik layar `screen`. Dihitung manual supaya memakai pose TARGET.
+        Ray PoseRay(Vector3 origin, Quaternion rot, Vector2 screen)
+        {
+            float vx = (screen.x - cam.pixelRect.x) / Mathf.Max(1f, cam.pixelWidth) * 2f - 1f;
+            float vy = (screen.y - cam.pixelRect.y) / Mathf.Max(1f, cam.pixelHeight) * 2f - 1f;
+            float tanV = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            Vector3 local = new Vector3(vx * tanV * cam.aspect, vy * tanV, 1f);
+            return new Ray(origin, rot * local.normalized);
         }
     }
 }

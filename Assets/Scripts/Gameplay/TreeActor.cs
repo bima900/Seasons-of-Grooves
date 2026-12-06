@@ -5,8 +5,10 @@ namespace SeasonsOfGrooves
 {
     public enum TreeDeathCause { Aged, Burned, Chopped }
 
-    /// Logika satu pohon: tumbuh 4 tahap, menua (timer per pohon), bisa terbakar / ditebang.
-    /// Damage api per tick dan penyebaran dikendalikan FireSystem. Tampilan lewat TreeVisual (opsional).
+    /// Logika satu pohon: tumbuh 4 tahap (dipercepat hujan), menua (timer per pohon), bisa terbakar / ditebang.
+    /// Tampilan: PREFAB PER TAHAP (visualPrefabs[0..3] = Benih, Tunas, Muda, Dewasa). Saat tahap berganti, prefab
+    /// lama diganti prefab tahap baru (dengan animasi muncul). Tanpa prefab sama sekali = pohon placeholder
+    /// (anak-anak objek ini) yang diskalakan per tahap. Tutupan daun musiman dibaca shader dari global.
     public class TreeActor : MonoBehaviour
     {
         public static readonly List<TreeActor> Burning = new List<TreeActor>();
@@ -16,6 +18,7 @@ namespace SeasonsOfGrooves
 
         public HexTile Tile { get; private set; }
         public int Stage { get; private set; }             // 0..3 (Benih, Tunas, Muda, Dewasa)
+        public float StageTimer => stageTimer;
         public float AgeSeconds { get; private set; }      // detik game sejak ditanam
         public float Hp { get; private set; }
         public float FireMeter { get; private set; }       // intensitas api; dikurangi brush hujan
@@ -25,7 +28,7 @@ namespace SeasonsOfGrooves
 
         public event System.Action<TreeActor, TreeDeathCause> Died;
         public event System.Action<TreeActor> BurningChanged;
-        /// (pohon, tahap baru). Dipanggil tiap naik tahap (dipakai dekorasi).
+        /// (pohon, tahap baru). Dipanggil tiap naik tahap (dipakai dekorasi). Tidak dipanggil saat Restore.
         public event System.Action<TreeActor, int> StageChanged;
 
         static readonly float[] FallbackScale = { 0.25f, 0.5f, 0.8f, 1f };
@@ -33,18 +36,26 @@ namespace SeasonsOfGrooves
         GameConfig cfg;
         GameClock clock;
         SeasonManager seasons;
+        WeatherSystem weather;
+        GameObject[] visualPrefabs;       // null = mode placeholder
+        float visualScale = 1f;
+        GameObject visualInstance, currentPrefab;
         TreeVisual visual;
+        float popT = 1f;
+        float lastAge;
         GameObject firePrefab, fireInstance;
         Vector3 fireBaseScale = Vector3.one;
         float stageTimer;
         bool dead;
 
-        public void Init(HexTile tile, GameConfig config, GameClock gameClock, SeasonManager seasonManager, GameObject fireEffect)
+        public void Init(HexTile tile, GameConfig config, GameClock gameClock, SeasonManager seasonManager,
+                         WeatherSystem weatherSystem, GameObject fireEffect, GameObject[] stagePrefabs, float scale)
         {
-            Tile = tile; cfg = config; clock = gameClock; seasons = seasonManager; firePrefab = fireEffect;
-            Hp = cfg.treeMaxHp;
-            visual = GetComponentInChildren<TreeVisual>();
-            ApplyStage(); ApplyBurn(); ApplyAge(0f);
+            Tile = tile; cfg = config; clock = gameClock; seasons = seasonManager; weather = weatherSystem;
+            firePrefab = fireEffect; visualPrefabs = stagePrefabs; visualScale = scale;
+            Hp = cfg.treeMaxHp; FireMeter = 0f;
+            RefreshVisual(false);
+            ApplyBurn(); ApplyAge(0f);
         }
 
         void OnDestroy() => Burning.Remove(this);
@@ -52,24 +63,33 @@ namespace SeasonsOfGrooves
         void Update()
         {
             if (dead || clock == null) return;
+
+            // Animasi muncul prefab tahap baru (waktu nyata).
+            if (popT < 1f && visualInstance)
+            {
+                popT = Mathf.Min(1f, popT + Time.deltaTime / Mathf.Max(0.05f, cfg.treePopSeconds));
+                visualInstance.transform.localScale = Vector3.one * (visualScale * Mathf.Max(0.01f, EaseOutBack(popT)));
+            }
+
             float dt = clock.DeltaTime;
             if (dt <= 0f) return;
 
-            // Umur: timer per pohon, mulai saat ditanam (GDD: 4 musim).
+            // Umur: timer per pohon, mulai saat ditanam (3 siklus x 4 musim).
             AgeSeconds += dt;
             float life = cfg.TreeLifespanSeconds;
             if (AgeSeconds >= life) { Die(TreeDeathCause.Aged); return; }
 
-            // Tumbuh berhenti selama terbakar; melambat di musim yang punya growthMultiplier < 1 (salju).
+            // Tumbuh berhenti selama terbakar. Pengali musim (salju melambat) x pengali hujan (hujan mempercepat).
             if (!IsBurning && Stage < 3)
             {
-                float mult = seasons != null ? seasons.Current.growthMultiplier : 1f;
+                float mult = (seasons != null ? seasons.Current.growthMultiplier : 1f)
+                           * (weather != null ? weather.GrowthMultiplier : 1f);
                 stageTimer += dt * mult;
                 if (stageTimer >= cfg.growthSecondsPerStage)
                 {
                     stageTimer -= cfg.growthSecondsPerStage;
                     Stage++;
-                    ApplyStage();
+                    RefreshVisual(true);
                     StageChanged?.Invoke(this, Stage);
                 }
             }
@@ -79,17 +99,42 @@ namespace SeasonsOfGrooves
             if (AgeSeconds >= lastStart) ApplyAge(Mathf.InverseLerp(lastStart, life, AgeSeconds));
         }
 
+        // ---------------------------------------------------------------- save / load
+        public TreeSave Capture() => new TreeSave
+        {
+            stage = Stage, stageTimer = stageTimer, age = AgeSeconds, hp = Hp,
+            fireMeter = FireMeter, burning = IsBurning
+        };
+
+        /// Pulihkan keadaan persis (dipanggil setelah Init). Tidak memicu StageChanged.
+        public void Restore(TreeSave d)
+        {
+            Stage = Mathf.Clamp(d.stage, 0, 3);
+            stageTimer = d.stageTimer;
+            AgeSeconds = d.age;
+            Hp = Mathf.Clamp(d.hp, 0.01f, cfg.treeMaxHp);
+            RefreshVisual(false); ApplyBurn();
+
+            float life = cfg.TreeLifespanSeconds, lastStart = life - cfg.SeasonLengthSeconds;
+            ApplyAge(AgeSeconds >= lastStart ? Mathf.InverseLerp(lastStart, life, AgeSeconds) : 0f);
+
+            if (d.burning) Ignite(d.fireMeter);
+        }
+
         // ---------------------------------------------------------------- aksi dari luar
-        public void Ignite()
+        /// meter < 0 = penuh (api baru). Restore memberi meter yang tersimpan.
+        public void Ignite(float meter = -1f)
         {
             if (dead || IsBurning) return;
             IsBurning = true;
-            FireMeter = cfg.fireMeterMax;
+            FireMeter = meter < 0f ? cfg.fireMeterMax : Mathf.Min(meter, cfg.fireMeterMax);
             Burning.Add(this);
             fireInstance = firePrefab
                 ? Instantiate(firePrefab, transform.position, Quaternion.identity, transform)
                 : BuildFirePlaceholder();
             fireBaseScale = fireInstance.transform.localScale;
+            if (FireMeter < cfg.fireMeterMax)
+                fireInstance.transform.localScale = fireBaseScale * Mathf.Lerp(0.4f, 1f, FireMeter / cfg.fireMeterMax);
             BurningChanged?.Invoke(this);
         }
 
@@ -137,10 +182,42 @@ namespace SeasonsOfGrooves
         }
 
         // ---------------------------------------------------------------- tampilan
-        void ApplyStage()
+        GameObject PickPrefab(int stage)
         {
+            if (visualPrefabs == null || visualPrefabs.Length == 0) return null;
+            stage = Mathf.Clamp(stage, 0, visualPrefabs.Length - 1);
+            if (visualPrefabs[stage]) return visualPrefabs[stage];
+            for (int i = stage - 1; i >= 0; i--) if (visualPrefabs[i]) return visualPrefabs[i];
+            for (int i = stage + 1; i < visualPrefabs.Length; i++) if (visualPrefabs[i]) return visualPrefabs[i];
+            return null;
+        }
+
+        /// Pasang prefab untuk tahap saat ini (atau skalakan placeholder).
+        void RefreshVisual(bool pop)
+        {
+            if (visualPrefabs == null)
+            {
+                transform.localScale = Vector3.one * (FallbackScale[Mathf.Clamp(Stage, 0, 3)] * visualScale);
+                return;
+            }
+
+            GameObject prefab = PickPrefab(Stage);
+            if (!prefab) return;
+
+            if (prefab != currentPrefab || !visualInstance)
+            {
+                if (visualInstance) { visualInstance.SetActive(false); Destroy(visualInstance); }
+                visualInstance = Instantiate(prefab, transform);
+                visualInstance.transform.localPosition = Vector3.zero;
+                visualInstance.transform.localRotation = Quaternion.identity;
+                visualInstance.transform.localScale = Vector3.one * visualScale;
+                currentPrefab = prefab;
+                visual = visualInstance.GetComponentInChildren<TreeVisual>();
+                if (pop) { popT = 0f; visualInstance.transform.localScale = Vector3.one * (visualScale * 0.01f); }
+                ApplyBurn();
+                if (visual) visual.SetAge(lastAge);
+            }
             if (visual) visual.SetStage(Stage);
-            else transform.localScale = Vector3.one * FallbackScale[Mathf.Clamp(Stage, 0, 3)];
         }
 
         void ApplyBurn()
@@ -151,7 +228,15 @@ namespace SeasonsOfGrooves
 
         void ApplyAge(float a)
         {
+            lastAge = a;
             if (visual) visual.SetAge(a);
+        }
+
+        static float EaseOutBack(float t)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float u = t - 1f;
+            return 1f + c3 * u * u * u + c1 * u * u;
         }
 
         GameObject BuildFirePlaceholder()

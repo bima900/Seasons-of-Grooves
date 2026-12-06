@@ -18,6 +18,8 @@ namespace SeasonsOfGrooves
         public bool hasDecor;
         /// Seed penempatan dekorasi (supaya bisa dibangun ulang persis saat load).
         public int decorSeed;
+        /// Seed variasi pohon (offset, putaran, skala). Diacak tiap penanaman, disimpan di save.
+        public int treeSeed;
 
         public bool IsBurning => tree != null && tree.IsBurning;
 

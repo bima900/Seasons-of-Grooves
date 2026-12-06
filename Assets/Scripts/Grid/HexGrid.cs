@@ -36,6 +36,7 @@ namespace SeasonsOfGrooves
         GameObject residuePrefab;
         Transform overlayRoot, propRoot;
         static readonly Color[] colorBuf = new Color[13];
+        HexTile hover;
 
         // ------------------------------------------------------------ build
         public void Build(GameConfig cfg, TerrainHexBinder terrainBinder, Vector2 originXZ,
@@ -126,6 +127,19 @@ namespace SeasonsOfGrooves
         /// Murah: hanya warna overlay. Dipakai saat pohon mulai/berhenti terbakar (state tidak berubah),
         /// supaya props tidak di-spawn ulang dan terrain tidak di-cat ulang.
         public void RefreshVisual(HexTile t) => UpdateOverlayColor(t);
+
+        /// Sorot petak di bawah kursor (null = tidak ada). Murah: hanya warna overlay dua petak.
+        public void SetHover(HexTile t)
+        {
+            if (t == hover) return;
+            var old = hover;
+            hover = t;
+            if (old != null) UpdateOverlayColor(old);
+            if (t != null) UpdateOverlayColor(t);
+        }
+
+        /// Tinggi permukaan di titik dunia (Terrain bila ada, selain itu 0).
+        public float GroundHeight(float x, float z) => terrain != null ? terrain.SampleHeight(x, z) : 0f;
 
         // ------------------------------------------------------------ props (semak / sisa pohon)
         void UpdateProp(HexTile t)
@@ -223,6 +237,7 @@ namespace SeasonsOfGrooves
         {
             if (!overlays.TryGetValue(t, out var mesh)) return;
             Color c = t.IsBurning ? Config.colorBurning : Config.ColorFor(t.state);
+            if (t == hover) { c = Color.Lerp(c, Color.white, 0.45f); c.a = Mathf.Max(c.a, 0.5f); }
             for (int i = 0; i < 13; i++) colorBuf[i] = c;
             mesh.colors = colorBuf;   // setter menyalin array, buffer aman dipakai ulang
         }

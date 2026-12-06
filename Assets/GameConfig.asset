@@ -9,28 +9,28 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d6ae89a9eb3bdf941aae8c0d3c017715, type: 3}
+  m_Script: {fileID: 11500000, guid: 73306eb57e702c74f98dc7acf675802f, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Assembly-CSharp::SeasonsOfGrooves.GameConfig
   tileSize: 3
   tileGap: 0.06
   startClearRadius: 0
-  gridRadius: 250
+  gridRadius: 40
   maxTiles: 0
-  maxSlopeDegrees: 45
-  maxHeightVariation: 3
-  minTileHeight: 5
+  maxSlopeDegrees: 30
+  maxHeightVariation: 2
+  minTileHeight: 10
   obstacleMask:
     serializedVersion: 2
-    m_Bits: 64
+    m_Bits: 256
   obstacleProbeFactor: 0.45
   treesBlockTiles: 1
   removeIsolatedTiles: 1
-  flattenTerrain: 1
+  flattenTerrain: 0
   edgeBlend: 0.25
   cloneTerrainData: 1
   showOverlay: 1
-  overlayLift: 0.15
+  overlayLift: 0.08
   layerOvergrown: -1
   layerClear: -1
   layerPlanted: -1
@@ -40,13 +40,33 @@ MonoBehaviour:
   colorPlanted: {r: 0.3, g: 0.75, b: 0.3, a: 0.12}
   colorResidue: {r: 0.2, g: 0.18, b: 0.18, a: 0.55}
   colorBurning: {r: 1, g: 0.4, b: 0.05, a: 0.6}
-  secondsPerDay: 240
-  daysPerSeason: 3
+  secondsPerDay: 120
+  daysPerSeason: 6
+  speedSteps:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 8
   autoSlowOnThreat: 1
+  threatMaxSpeed: 1
   seasonBlendSeconds: 3
-  seasonsToLive: 4
-  growthSecondsPerStage: 15
+  lifeCycles: 3
+  seasonsPerCycle: 4
+  growthSecondsPerStage: 120
   treeMaxHp: 100
+  treeOffsetFactor: 0.25
+  treeScaleJitter: 0.1
+  treePopSeconds: 0.35
+  rainDensity: 0.12
+  snowDensity: 0.05
+  weatherFadeSeconds: 3
+  leafFallRatePerTree: 0.25
+  leafFallMaxPerSecond: 120
+  leafCrownBottom: 1.2
+  leafCrownTop: 3.8
+  rainSpreadMultiplier: 0.5
+  rainWaterMultiplier: 1.6
   decorFromStage: 2
   bushMin: 1
   bushMax: 2
@@ -69,7 +89,7 @@ MonoBehaviour:
   workReach: 1.4
   clearSeconds: 1.2
   plantSeconds: 0.8
-  waterSeconds: 1
+  waterSeconds: 0.6
   holdSecondsToRepel: 2.5
   holdPickRadiusPx: 70
   teleportEnabled: 1
@@ -82,15 +102,25 @@ MonoBehaviour:
   densityThreshold: 0.8
   spawnWarningSeconds: 3
   spawnMargin: 6
+  autosaveOnSeasonChange: 1
+  manualSaveName: save
+  autoSaveName: autosave
   camPanSpeed: 18
   camFastMultiplier: 2.5
   camOrbitSpeed: 0.25
-  camKeyRotateSpeed: 70
-  camZoomSpeed: 1
+  camMouseForwardLooksUp: 1
+  camZoomSpeed: 1.67
   camMinRadius: 8
   camMaxRadius: 120
   camStartPitch: 50
-  camMinPitch: 15
-  camMaxPitch: 80
-  camFocusMargin: 20
+  camPitchLimits: {x: -60, y: 88}
+  camMaxDistanceFromGrid: 150
+  camMaxHeightAboveTerrain: 250
+  camLockCursorWhileLooking: 1
+  camSmoothTime: 0.15
+  camOrbitAroundCursor: 1
+  camZoomToCursor: 1
+  camMinHeightAboveTerrain: 1.5
+  camFocusHeightOffset: 0.5
+  camFieldOfView: 40
   billboardPitchFollow: 0.6

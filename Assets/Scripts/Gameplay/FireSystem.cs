@@ -5,21 +5,28 @@ namespace SeasonsOfGrooves
 {
     /// Tick api (1 tick = fireTickSeconds detik game, ikut percepatan):
     ///   tiap tick        : pohon terbakar kehilangan burnDamagePerTick HP
-    ///   tiap N tick (4)  : tiap pohon terbakar mencoba menyulut 6 tetangga hex dengan peluang per tahap target
+    ///   tiap N tick (4)  : tiap pohon terbakar mencoba menyulut 6 tetangga hex dengan peluang per tahap target,
+    ///                      dikalikan pengali hujan (hujan memperlambat penyebaran; salju tanpa efek)
     /// Terpisah dari TreeActor supaya aturan api bisa diganti/dimatikan tanpa menyentuh logika pohon.
     public class FireSystem : MonoBehaviour
     {
         HexGrid grid;
         GameConfig cfg;
         GameClock clock;
+        WeatherSystem weather;
         float timer;
         int tickCount;
         readonly List<TreeActor> buffer = new List<TreeActor>();
 
-        public void Init(GameConfig config, HexGrid hexGrid, GameClock gameClock)
+        public float TickTimer => timer;
+        public int TickCount => tickCount;
+
+        public void Init(GameConfig config, HexGrid hexGrid, GameClock gameClock, WeatherSystem weatherSystem)
         {
-            cfg = config; grid = hexGrid; clock = gameClock;
+            cfg = config; grid = hexGrid; clock = gameClock; weather = weatherSystem;
         }
+
+        public void Restore(float t, int count) { timer = t; tickCount = count; }
 
         void Update()
         {
@@ -39,6 +46,7 @@ namespace SeasonsOfGrooves
             if (TreeActor.Burning.Count == 0) return;
             tickCount++;
             bool spread = tickCount % cfg.spreadEveryTicks == 0;
+            float spreadMult = weather != null ? weather.FireSpreadMultiplier : 1f;
 
             buffer.Clear();
             buffer.AddRange(TreeActor.Burning);
@@ -51,7 +59,7 @@ namespace SeasonsOfGrooves
                 foreach (var n in grid.Neighbors(b.Tile))
                 {
                     var t = n.tree;
-                    if (t != null && !t.IsBurning && !t.IsDead && Random.value < ChanceFor(t.Stage))
+                    if (t != null && !t.IsBurning && !t.IsDead && Random.value < ChanceFor(t.Stage) * spreadMult)
                         t.Ignite();
                 }
             }

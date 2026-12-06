@@ -38,7 +38,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _Atlas:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 962fcf7ccab86eb48919ca7d3967c08f, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BaseMap:
@@ -107,8 +107,10 @@ Material:
     - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
+    - _Columns: 4
     - _Cull: 2
     - _Cutoff: 0.5
+    - _DebugQuad: 0
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
@@ -119,12 +121,16 @@ Material:
     - _Glossiness: 0
     - _GlossyReflections: 0
     - _GlowStrength: 0.25
+    - _LeafBottom: 0.29930001
+    - _LeafTop: 1
     - _Metallic: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.005
+    - _PivotBottom: 0
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _RimPower: 3
+    - _Rows: 1
     - _ScreenSpaceReflections: 1
     - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Smoothness: 0.5
@@ -143,6 +149,8 @@ Material:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _BottomTint: {r: 0.34901962, g: 0.6, b: 0.4509804, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _CropMax: {r: 5, g: 1, b: 0, a: 0}
+    - _CropMin: {r: 0, g: 0, b: 0, a: 0}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _GlowColor: {r: 1, g: 0.95, b: 0.8, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}

@@ -32,11 +32,12 @@ namespace SeasonsOfGrooves
             root.SetParent(transform, false);
             garden.TreePlanted += OnTreePlanted;
             garden.TreeDied += OnTreeDied;
+            garden.TreesCleared += ClearAll;
         }
 
         void OnDestroy()
         {
-            if (garden) { garden.TreePlanted -= OnTreePlanted; garden.TreeDied -= OnTreeDied; }
+            if (garden) { garden.TreePlanted -= OnTreePlanted; garden.TreeDied -= OnTreeDied; garden.TreesCleared -= ClearAll; }
         }
 
         // ------------------------------------------------------------ event pohon
@@ -89,6 +90,17 @@ namespace SeasonsOfGrooves
                 decor.Remove(t);
                 StartCoroutine(BurnAway(list));
             }
+        }
+
+        /// Hapus semua dekorasi (saat memuat save). Penanda hasDecor petak direset; save yang mengisinya lagi.
+        public void ClearAll()
+        {
+            foreach (var kv in decor)
+            {
+                foreach (var go in kv.Value) if (go) Destroy(go);
+                kv.Key.hasDecor = false;
+            }
+            decor.Clear();
         }
 
         // ------------------------------------------------------------ spawn

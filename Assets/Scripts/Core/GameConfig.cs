@@ -57,19 +57,50 @@ namespace SeasonsOfGrooves
         [Header("Waktu (GDD bagian 17)")]
         [Min(1f)] public float secondsPerDay = 240f;            // 4 menit pada 1x
         [Min(1)] public int daysPerSeason = 3;                  // musim = 12 menit pada 1x
-        [Tooltip("Kecepatan turun ke 1x otomatis saat ada api atau intruder aktif.")]
+        [Tooltip("Pilihan kecepatan game (kelipatan waktu nyata), urut naik. Tombol siklus memutar semuanya; [ dan ] turun/naik satu tingkat.")]
+        public float[] speedSteps = { 1f, 2f, 3f, 4f, 8f };
+        [Tooltip("Batasi kecepatan saat ada api atau intruder aktif (lihat threatMaxSpeed).")]
         public bool autoSlowOnThreat = true;
+        [Tooltip("Kecepatan maksimum saat ada api / intruder aktif bila autoSlowOnThreat menyala. 1 = turun ke 1x, 2 = turun ke 2x.")]
+        [Min(0.1f)] public float threatMaxSpeed = 1f;
         [Min(0f)] public float seasonBlendSeconds = 3f;
-        [Tooltip("Umur pohon dalam musim, dihitung sejak ditanam (GDD: 4).")]
-        [Min(1)] public int seasonsToLive = 4;
+        [Tooltip("Umur pohon dalam SIKLUS musim, dihitung sejak ditanam (3 siklus x 4 musim = 12 musim).")]
+        [Min(1)] public int lifeCycles = 3;
+        [Tooltip("Jumlah musim dalam satu siklus (samakan dengan jumlah SeasonProfile).")]
+        [Min(1)] public int seasonsPerCycle = 4;
 
         public float SeasonLengthSeconds => secondsPerDay * daysPerSeason;
-        public float TreeLifespanSeconds => seasonsToLive * SeasonLengthSeconds;
+        public int SeasonsToLive => lifeCycles * seasonsPerCycle;
+        public float TreeLifespanSeconds => SeasonsToLive * SeasonLengthSeconds;
 
         [Header("Pohon")]
         [Tooltip("Benih -> Tunas -> Muda -> Dewasa. GDD: 2 menit per tahap.")]
         [Min(1f)] public float growthSecondsPerStage = 120f;
         [Min(1f)] public float treeMaxHp = 100f;
+        [Tooltip("Pohon digeser ACAK di dalam petak sejauh pecahan tileSize ini (0 = tepat di tengah).")]
+        [Range(0f, 0.6f)] public float treeOffsetFactor = 0.25f;
+        [Tooltip("Variasi skala visual pohon (+/-).")]
+        [Range(0f, 0.4f)] public float treeScaleJitter = 0.1f;
+        [Tooltip("Lama animasi muncul saat prefab tahap tumbuh berganti (detik nyata).")]
+        public float treePopSeconds = 0.35f;
+
+        [Header("Cuaca & daun (aturan per musim ada di SeasonProfile)")]
+        [Tooltip("Kepadatan partikel hujan: partikel per detik per m2 area tampilan.")]
+        public float rainDensity = 0.12f;
+        public float snowDensity = 0.05f;
+        [Tooltip("Detik NYATA untuk fade in/out cuaca (efek pertumbuhan ikut naik/turun mengikuti ini).")]
+        [Min(0.1f)] public float weatherFadeSeconds = 3f;
+        [Tooltip("Daun gugur per detik per pohon (Tunas ke atas) saat musim menggugurkan daun.")]
+        public float leafFallRatePerTree = 0.25f;
+        public float leafFallMaxPerSecond = 120f;
+        [Tooltip("Rentang tinggi tajuk (meter, pohon dewasa) untuk menentukan dari mana daun jatuh saat daun hilang dari bawah.")]
+        public float leafCrownBottom = 1.2f, leafCrownTop = 3.8f;
+
+        [Header("Hujan & api (salju tanpa efek)")]
+        [Tooltip("Pengali peluang api menyebar saat hujan penuh (1 = tanpa efek).")]
+        [Range(0f, 1f)] public float rainSpreadMultiplier = 0.5f;
+        [Tooltip("Pengali efektivitas sapuan brush hujan saat hujan penuh (1 = tanpa efek).")]
+        [Min(1f)] public float rainWaterMultiplier = 1.6f;
 
         [Header("Dekorasi (semak & bunga)")]
         [Tooltip("Dekorasi muncul saat pohon mencapai tahap ini (0 Benih, 1 Tunas, 2 Muda/remaja, 3 Dewasa).")]
@@ -117,19 +148,48 @@ namespace SeasonsOfGrooves
         [Tooltip("Jarak spawn di luar tepi grid (meter).")]
         public float spawnMargin = 6f;
 
-        [Header("Kamera bebas (Cinemachine)")]
-        [Tooltip("WASD/panah = geser, klik tengah + seret = geser, klik kanan + seret / Q E = putar, scroll = zoom, Shift = cepat, Spasi = ke roh.")]
+        [Header("Save / load")]
+        public bool autosaveOnSeasonChange = true;
+        [Tooltip("Nama file save manual (F5 simpan, F9 muat) di Application.persistentDataPath.")]
+        public string manualSaveName = "save";
+        public string autoSaveName = "autosave";
+
+        [Header("Kamera bebas (Cinemachine) - gaya viewport 3D")]
+        [Tooltip("Kecepatan terbang (m/detik) pada ketinggian ~15 m; otomatis naik saat kamera lebih tinggi.")]
         public float camPanSpeed = 18f;
         public float camFastMultiplier = 2.5f;
-        [Tooltip("Derajat per piksel saat seret klik kanan.")]
-        public float camOrbitSpeed = 0.25f;
-        public float camKeyRotateSpeed = 70f;
+        [Tooltip("Derajat per piksel (melihat sekitar dan orbit).")]
+        public float camOrbitSpeed = 0.2f;
+        [Tooltip("true = mouse ke DEPAN mengarahkan kamera ke ATAS (mouse ke belakang = ke bawah). Berlaku untuk melihat sekitar dan orbit.")]
+        public bool camMouseForwardLooksUp = true;
         [Tooltip("Pecahan perubahan jarak per notch scroll.")]
         public float camZoomSpeed = 0.1f;
-        public float camMinRadius = 8f, camMaxRadius = 120f;
-        public float camStartPitch = 50f, camMinPitch = 15f, camMaxPitch = 80f;
-        [Tooltip("Seberapa jauh fokus kamera boleh keluar dari tepi grid (meter).")]
-        public float camFocusMargin = 20f;
+        [Tooltip("Batas zoom: jarak kamera ke titik tanah di tengah layar (meter).")]
+        public float camMinRadius = 3f, camMaxRadius = 150f;
+        public float camStartPitch = 50f;
+        [Tooltip("Batas pitch (derajat): x = paling atas (negatif = menengadah), y = paling bawah (menunduk).")]
+        public Vector2 camPitchLimits = new Vector2(-60f, 88f);
+        [Tooltip("Kamera tidak boleh lebih jauh dari tepi grid sekian meter.")]
+        public float camMaxDistanceFromGrid = 150f;
+        [Tooltip("Tinggi maksimum kamera di atas terrain (meter).")]
+        public float camMaxHeightAboveTerrain = 250f;
+        [Tooltip("Kunci & sembunyikan kursor saat tombol Look ditahan (seperti viewport 3D). Esc melepas di Editor.")]
+        public bool camLockCursorWhileLooking = true;
+
+
+        [Header("Kamera: kehalusan & kenyamanan")]
+        [Tooltip("Waktu redam (detik). Makin besar makin melayang/lembut.")]
+        [Min(0.01f)] public float camSmoothTime = 0.15f;
+        [Tooltip("Alt + klik kanan + seret memutar di sekitar titik tanah di bawah kursor (mati = sekitar tengah layar).")]
+        public bool camOrbitAroundCursor = true;
+        [Tooltip("Scroll zoom mendekat/menjauh ke titik di bawah kursor (mati = ke tengah layar).")]
+        public bool camZoomToCursor = true;
+        [Tooltip("Tinggi minimum kamera di atas terrain (meter). 0 = matikan dan andalkan CinemachineDeoccluder.")]
+        [Min(0f)] public float camMinHeightAboveTerrain = 1.5f;
+        [Tooltip("Titik fokus (target Cinemachine / Deoccluder) diangkat sekian meter dari tanah.")]
+        public float camFocusHeightOffset = 0.5f;
+        [Tooltip("Field of view vertikal (derajat). 0 = pakai bawaan CinemachineCamera.")]
+        public float camFieldOfView = 40f;
         [Tooltip("Billboard 2D: 0 = tegak (yaw saja), 1 = menghadap kamera penuh. Naikkan kalau terlihat gepeng dari atas.")]
         [Range(0f, 1f)] public float billboardPitchFollow = 0.6f;
 
