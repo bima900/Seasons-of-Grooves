@@ -15,7 +15,7 @@ MonoBehaviour:
   tileSize: 3
   tileGap: 0.06
   startClearRadius: 0
-  gridRadius: 40
+  gridRadius: 100
   maxTiles: 0
   maxSlopeDegrees: 30
   maxHeightVariation: 2
@@ -114,7 +114,7 @@ MonoBehaviour:
   camMaxRadius: 120
   camStartPitch: 50
   camPitchLimits: {x: -60, y: 88}
-  camMaxDistanceFromGrid: 150
+  camMaxDistanceFromGrid: 131.7
   camMaxHeightAboveTerrain: 250
   camLockCursorWhileLooking: 1
   camSmoothTime: 0.15

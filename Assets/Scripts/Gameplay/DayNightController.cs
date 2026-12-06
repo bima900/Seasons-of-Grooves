@@ -39,6 +39,10 @@ namespace SeasonsOfGrooves
         [SerializeField] string skyTintProperty = "_Tint";
         public Gradient skyTint;
 
+        [Header("Ambient Unity")]
+        [Tooltip("Jika Environment Lighting Source = Skybox, ambient (terrain, objek Lit) di-refresh sekian detik NYATA sekali. 0 = mati.")]
+        [Min(0f)] public float ambientRefreshSeconds = 1f;
+
         [Header("Pratinjau")]
         public bool useManualPhase;
         [Range(0f, 1f)] public float manualPhase = 0.25f;
@@ -47,6 +51,11 @@ namespace SeasonsOfGrooves
         public bool IsNight => Phase01 >= 0.5f;
 
         static readonly int DayNightId = Shader.PropertyToID("_TreeDayNight");
+        static readonly int SunDirId   = Shader.PropertyToID("_SkySunDir");
+        static readonly int MoonDirId  = Shader.PropertyToID("_SkyMoonDir");
+        static readonly int SunColorId = Shader.PropertyToID("_SkySunColor");
+        static readonly int SkyNightId = Shader.PropertyToID("_SkyNight");
+        float nextEnvRefresh;
         Material skyInstance;
 
         void Reset() => BuildDefaults();
@@ -64,6 +73,9 @@ namespace SeasonsOfGrooves
         void OnDisable()
         {
             Shader.SetGlobalVector(DayNightId, Vector4.zero); // alpha 0 = shader kembali ke siang
+            Shader.SetGlobalVector(SunDirId, Vector4.zero);   // w = 0: skybox menyembunyikan matahari/bulan
+            Shader.SetGlobalVector(MoonDirId, Vector4.zero);
+            Shader.SetGlobalVector(SkyNightId, Vector4.zero);
             if (skyInstance) Destroy(skyInstance);
         }
 
@@ -75,6 +87,12 @@ namespace SeasonsOfGrooves
             if (!Application.isPlaying || useManualPhase || season == null) p = manualPhase;
             else p = Mathf.Repeat(season.Progress01 * cyclesPerSeason + startPhase, 1f);
             Apply(p);
+
+            if (Application.isPlaying && ambientRefreshSeconds > 0f && Time.unscaledTime >= nextEnvRefresh)
+            {
+                DynamicGI.UpdateEnvironment();
+                nextEnvRefresh = Time.unscaledTime + ambientRefreshSeconds;
+            }
         }
 
         public void Apply(float p)
@@ -94,9 +112,24 @@ namespace SeasonsOfGrooves
             Color a = ambientMultiplier.Evaluate(p);
             Shader.SetGlobalVector(DayNightId, new Vector4(a.r, a.g, a.b, 1f));
 
+            // ---- global skybox (Sky_Dreamy) ----
+            float s = Mathf.Sin(p * Mathf.PI * 2f);                              // tinggi matahari: -1..1
+            float sunElev = s * maxElevation;                                      // bertanda; negatif = di bawah horizon
+            float skyYaw = baseYaw + Mathf.Lerp(-yawSweep, yawSweep, Mathf.Repeat(p * 2f, 1f));
+            Vector3 toSun = ToBody(sunElev, skyYaw);
+            Vector3 toMoon = ToBody(-sunElev, skyYaw + 180f);                         // bulan berlawanan dengan matahari
+            Shader.SetGlobalVector(SunDirId, new Vector4(toSun.x, toSun.y, toSun.z, 1f));
+            Shader.SetGlobalVector(MoonDirId, new Vector4(toMoon.x, toMoon.y, toMoon.z, 1f));
+            Shader.SetGlobalColor(SunColorId, lightColor.Evaluate(p));
+            float night = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, 0.15f, s));
+            Shader.SetGlobalVector(SkyNightId, new Vector4(night, 1f, 0f, 0f));
+
             if (skyInstance && skyInstance.HasProperty(skyTintProperty))
                 skyInstance.SetColor(skyTintProperty, skyTint.Evaluate(p));
         }
+
+        // Arah MENUJU benda langit dari elevasi/yaw (konvensi sama dengan rotasi Light: forward = arah cahaya).
+        static Vector3 ToBody(float elevDeg, float yawDeg) => -(Quaternion.Euler(elevDeg, yawDeg, 0f) * Vector3.forward);
 
         // ---------- nilai bawaan (palet pastel dreamy) ----------
         [ContextMenu("Reset ke nilai bawaan")]
